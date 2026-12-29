@@ -31,6 +31,20 @@ export default function RatingModal({
     }
   }, [open]);
 
+  // Allow closing with the Escape key unless a request is currently in flight.
+  useEffect(() => {
+    if (!open) return undefined;
+
+    function handleKeyDown(e) {
+      if (e.key === "Escape" && !loading && onCancel) {
+        onCancel();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open, loading, onCancel]);
+
   if (!open) return null;
 
   const trimmedCommentLength = comment.trim().length;
@@ -50,7 +64,15 @@ export default function RatingModal({
   }
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading && onCancel) {
+          onCancel();
+        }
+      }}
+    >
       <div
         className="modal-card"
         role="dialog"
@@ -76,6 +98,7 @@ export default function RatingModal({
                     className={`star-btn${active ? " active" : ""}`}
                     aria-label={`${value} ${value === 1 ? "star" : "stars"} - ${SCORE_LABELS[value]}`}
                     aria-pressed={score === value}
+                    autoFocus={value === 1}
                     disabled={loading}
                     onClick={() => {
                       setScore(value);

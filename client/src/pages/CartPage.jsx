@@ -581,7 +581,9 @@ export default function CartPage() {
         variant="danger"
         loading={clearing}
         onConfirm={handleConfirmClear}
-        onCancel={() => setConfirmClearOpen(false)}
+        onCancel={() => {
+          if (!clearing) setConfirmClearOpen(false);
+        }}
       />
     </section>
   );

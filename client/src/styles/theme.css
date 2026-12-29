@@ -3,7 +3,7 @@
   --color-primary: #2f6f3e;
   --color-primary-dark: #23552f;
   --color-primary-light: #eef6f0;
-  --color-accent: #c97a1d;
+  --color-accent: #9a580c;
   --color-bg: #f6f8f5;
   --color-surface: #ffffff;
   --color-border: #d9e2dc;
@@ -49,6 +49,16 @@ a {
 
 a:hover {
   text-decoration: underline;
+}
+
+/* Clear keyboard focus indicator across all interactive elements (US-26). */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .app-shell {
@@ -233,8 +243,8 @@ a:hover {
 }
 
 .star-btn.active {
-  color: #d97706;
-  border-color: #f3d28a;
+  color: #b45309;
+  border-color: #e6b85c;
   background: #fff8e6;
 }
 
@@ -277,7 +287,7 @@ a:hover {
 }
 
 .rating-stars {
-  color: #d97706;
+  color: #b45309;
   font-size: 1.15rem;
   letter-spacing: 0.08em;
 }
@@ -1857,5 +1867,42 @@ a:hover {
   .nav-link,
   .nav-link-btn {
     text-align: left;
+  }
+}
+
+/* Small-phone polish for 375px viewports (US-26). */
+@media (max-width: 560px) {
+  .search-input,
+  .sort-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sort-control {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 1.1rem;
+  }
+
+  .form-row-two {
+    grid-template-columns: 1fr;
+  }
+
+  .confirmed-order-row {
+    flex-wrap: wrap;
+  }
+
+  .order-number-heading {
+    font-size: 1.2rem;
+    overflow-wrap: anywhere;
+  }
+
+  .order-timeline {
+    grid-template-columns: 1fr;
   }
 }

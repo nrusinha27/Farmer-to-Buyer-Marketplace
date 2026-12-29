@@ -352,7 +352,9 @@ export default function FarmerListingsPage() {
         variant="danger"
         loading={Boolean(deleteTarget && busyId === deleteTarget._id)}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => {
+          if (!busyId) setDeleteTarget(null);
+        }}
       />
     </section>
   );
