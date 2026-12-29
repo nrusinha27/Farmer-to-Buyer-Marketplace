@@ -17,6 +17,8 @@ import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
 import CreateListingPage from "./pages/CreateListingPage.jsx";
 import FarmerListingsPage from "./pages/FarmerListingsPage.jsx";
+import FarmerOrdersPage from "./pages/FarmerOrdersPage.jsx";
+import FarmerOrderDetailPage from "./pages/FarmerOrderDetailPage.jsx";
 import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
@@ -192,12 +194,7 @@ function AppContent() {
           path="/farmer/orders"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-13"
-                title="Incoming Orders"
-                story="US-19 (Sprint 4)"
-                description="Review incoming Cash on Delivery orders filtered by status."
-              />
+              <FarmerOrdersPage />
             </ProtectedRoute>
           }
         />
@@ -205,12 +202,7 @@ function AppContent() {
           path="/farmer/orders/:id"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-14"
-                title="Farmer Order Detail"
-                story="US-20 / US-23 (Sprint 4)"
-                description="Accept or reject pending orders and update delivery status."
-              />
+              <FarmerOrderDetailPage />
             </ProtectedRoute>
           }
         />
