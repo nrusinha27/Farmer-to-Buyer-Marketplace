@@ -45,6 +45,16 @@ const cartSchema = new mongoose.Schema(
       type: [cartItemSchema],
       default: [],
     },
+    // Lightweight lock used by US-18a checkout on standalone MongoDB
+    // so two simultaneous requests from the same cart cannot create duplicate orders.
+    checkingOut: {
+      type: Boolean,
+      default: false,
+    },
+    checkoutLockAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: { createdAt: false, updatedAt: true },

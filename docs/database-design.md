@@ -72,6 +72,8 @@ erDiagram
         ObjectId _id PK
         ObjectId buyerId FK,UK "-> users._id"
         array items "produceId, quantity, priceAtAdd"
+        boolean checkingOut "checkout lock, default false"
+        date checkoutLockAt "nullable, 30s stale timeout"
         date updatedAt
     }
 
@@ -232,6 +234,8 @@ Stores each buyer's active shopping cart. One document per buyer.
 | `items[].quantity` | `Number` | Yes | — | Whole number (integer) `>= 1`, validated against `produce.quantityAvailable` |
 | `items[].priceAtAdd` | `Number` | Yes | — | `> 0`; snapshot of `produce.pricePerUnit` (in `₹`) when added/confirmed. If current price differs, checkout is blocked until updated. |
 | `items[].addedAt` | `Date` | Yes | `now` | Timestamp when added |
+| `checkingOut` | `Boolean` | No | `false` | Lightweight lock acquired during `POST /api/orders/checkout` to prevent simultaneous duplicate orders on standalone MongoDB |
+| `checkoutLockAt` | `Date` | No | `null` | Timestamp when `checkingOut` was set; locks older than 30 seconds are treated as stale and can be reclaimed |
 | `updatedAt` | `Date` | Auto | `now` | Mongoose `timestamps: { createdAt: false, updatedAt: true }` |
 
 **Indexes:**
@@ -252,6 +256,8 @@ Stores each buyer's active shopping cart. One document per buyer.
       "addedAt": "2026-12-29T09:00:00.000Z"
     }
   ],
+  "checkingOut": false,
+  "checkoutLockAt": null,
   "updatedAt": "2026-12-29T09:00:00.000Z"
 }
 ```
@@ -366,18 +372,28 @@ Stores buyer ratings & reviews submitted after an order is `delivered`.
 
 ## Stock Integrity & Atomicity Notes
 
-- **Stock reservation on checkout:** Use a conditional update per cart item:
+- **Stock reservation on checkout:** Acquire a lightweight lock on the cart (`checkingOut: true`, `checkoutLockAt: now`, with a 30-second stale timeout) to block simultaneous duplicate submits. Then use a conditional update per cart item:
   ```js
   Produce.findOneAndUpdate(
-    { _id: item.produceId, isDeleted: false, isAvailable: true, quantityAvailable: { $gte: item.quantity } },
+    { _id: item.produceId, isDeleted: false, isAvailable: true, pricePerUnit: item.priceAtAdd, quantityAvailable: { $gte: item.quantity } },
     { $inc: { quantityAvailable: -item.quantity } },
-    { new: true }
+    { returnDocument: "after" }
   )
   ```
-- **Failure rollback:** If any item fails the check, restore any items already decremented in that checkout request and return `409 Conflict` (or wrap the whole checkout in a MongoDB session/transaction if running on MongoDB Atlas / replica set).
+- **Failure rollback:** If any step fails (including order creation), delete any orders created during that request, restore any stock already decremented, keep the cart intact, and release `checkingOut` in `finally`.
+- **Crash limitations on standalone MongoDB:** Local standalone `mongod` does **not** support multi-document transactions. While runtime errors are rolled back automatically, a hard process crash (`SIGKILL`/power loss) midway through checkout can still leave partial state:
+  1. *Crash after stock decrement, before order creation:* stock remains reduced with no matching `Order`, while the cart still has the items.
+  2. *Crash between creating orders for multiple farmers:* earlier farmer order(s) exist and stock is reduced, while later farmer order(s) are missing and the cart is still non-empty.
+  3. *Crash after all orders are created, before clearing the cart:* all orders exist and stock is reserved, **but the cart is still populated** — buyers should check their orders before retrying after a network drop.
+  4. *Stale lock:* `checkingOut: true` stays set until the 30-second `checkoutLockAt` timeout expires.
   > [!TIP]
-  > Standalone local `mongod` instances do **not** support multi-document transactions by default. Using compensating rollbacks (or requiring a free MongoDB Atlas cluster for transactions) keeps local student setup simple.
-- **Stock restoration on reject / cancel:** Transition the order with `{ _id: orderId, status: "pending", stockRestored: false }` and set `stockRestored: true` atomically before incrementing each item's `quantityAvailable` back—preventing double restoration if a user double-clicks.
+  > In production on MongoDB Atlas / a replica set, wrapping reservation, order creation, and cart clearing inside a single multi-document transaction removes all four crash windows.
+- **Stock restoration on reject / cancel (`US-20` & `US-22`):** Transition the order atomically with `{ _id: orderId, farmerId (or buyerId), status: "pending", stockRestored: false }` and set `stockRestored: true` **before** calling the shared `restoreOrderStock(order)` helper (`server/src/utils/orderStock.js`). This prevents double restoration on double-clicks or simultaneous requests.
+  - **Paused & soft-deleted listings:** `restoreOrderStock` runs `Produce.updateOne({ _id: item.produceId }, { $inc: { quantityAvailable: item.quantity } })` with **no** filter on `isAvailable` or `isDeleted`, so stock is restored accurately without changing either flag.
+  - **Failure & crash limitations on standalone MongoDB:**
+    1. *Hard process crash between setting `stockRestored: true` and completing all `$inc` updates:* the order remains `rejected` (or `cancelled`) with `stockRestored: true`, while some or all items were **not** incremented back (under-restoration, never double-restoration).
+    2. *Runtime DB error or missing `Produce` document for one item:* the helper logs the failure with `orderNumber`, `orderId`, `produceId`, and `quantity`, continues restoring the remaining items, and returns a warning. `stockRestored` stays `true` intentionally so a retry cannot double-restore items that already succeeded.
+    3. *Recovery & production note:* under-restored quantities require manual reconciliation from server logs and `order.items`. In production on MongoDB Atlas / a replica set, wrapping the order status update and `$inc` restorations inside a single multi-document transaction removes this window.
 - **Rating aggregation:** When inserting a new `Rating`, recompute `averageRating` and `ratingCount` for `farmerId` using MongoDB aggregation (`$avg`, `$count`) and update `users` atomically.
 
 ---

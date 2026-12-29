@@ -9,11 +9,16 @@ import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import CatalogPage from "./pages/CatalogPage.jsx";
 import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
 import CartPage from "./pages/CartPage.jsx";
+import CheckoutPage from "./pages/CheckoutPage.jsx";
+import BuyerOrdersPage from "./pages/BuyerOrdersPage.jsx";
+import OrderDetailPage from "./pages/OrderDetailPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
 import CreateListingPage from "./pages/CreateListingPage.jsx";
 import FarmerListingsPage from "./pages/FarmerListingsPage.jsx";
+import FarmerOrdersPage from "./pages/FarmerOrdersPage.jsx";
+import FarmerOrderDetailPage from "./pages/FarmerOrderDetailPage.jsx";
 import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
@@ -139,12 +144,7 @@ function AppContent() {
           path="/checkout"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-08"
-                title="Checkout (Cash on Delivery)"
-                story="US-18b (Sprint 4)"
-                description="Confirm delivery address, 6-digit PIN code, and place separate COD orders per farmer."
-              />
+              <CheckoutPage />
             </ProtectedRoute>
           }
         />
@@ -152,12 +152,7 @@ function AppContent() {
           path="/orders"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-09"
-                title="My Orders"
-                story="US-21 (Sprint 4)"
-                description="View past and active orders with status filters."
-              />
+              <BuyerOrdersPage />
             </ProtectedRoute>
           }
         />
@@ -165,12 +160,7 @@ function AppContent() {
           path="/orders/:id"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-10"
-                title="Order Detail & Tracking"
-                story="US-21 / US-22 / US-24 (Sprints 4-5)"
-                description="Track order status timeline, cancel pending orders, or rate delivered orders."
-              />
+              <OrderDetailPage />
             </ProtectedRoute>
           }
         />
@@ -204,12 +194,7 @@ function AppContent() {
           path="/farmer/orders"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-13"
-                title="Incoming Orders"
-                story="US-19 (Sprint 4)"
-                description="Review incoming Cash on Delivery orders filtered by status."
-              />
+              <FarmerOrdersPage />
             </ProtectedRoute>
           }
         />
@@ -217,12 +202,7 @@ function AppContent() {
           path="/farmer/orders/:id"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-14"
-                title="Farmer Order Detail"
-                story="US-20 / US-23 (Sprint 4)"
-                description="Accept or reject pending orders and update delivery status."
-              />
+              <FarmerOrderDetailPage />
             </ProtectedRoute>
           }
         />
