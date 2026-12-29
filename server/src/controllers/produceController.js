@@ -126,6 +126,42 @@ export async function getMyProduce(req, res, next) {
   }
 }
 
+// GET /api/produce/:id — public produce detail with farmer summary (US-11).
+// Soft-deleted listings return 404. Paused listings return 404 to everyone except their owner.
+// Available but out-of-stock listings return 200 so the UI can show ordering disabled.
+export async function getProduceById(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid produce ID: ${id}`));
+    }
+
+    const doc = await Produce.findOne({ _id: id, isDeleted: false }).populate(
+      "farmerId",
+      "name farmName locality averageRating ratingCount"
+    );
+
+    if (!doc) {
+      return next(new AppError(404, "NOT_FOUND", "Produce listing not found"));
+    }
+
+    const ownerId =
+      doc.farmerId && doc.farmerId._id
+        ? doc.farmerId._id.toString()
+        : String(doc.farmerId);
+    const isOwner = Boolean(req.user && req.user._id.toString() === ownerId);
+
+    // Hide paused listings from everyone except the owning farmer.
+    if (!doc.isAvailable && !isOwner) {
+      return next(new AppError(404, "NOT_FOUND", "Produce listing not found"));
+    }
+
+    return res.status(200).json({ listing: formatPublicListing(doc) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 // PATCH /api/produce/:id — edits a listing owned by the logged-in farmer (US-07).
 // farmerId and isDeleted can NEVER be modified through this endpoint.
 export async function updateProduce(req, res, next) {
