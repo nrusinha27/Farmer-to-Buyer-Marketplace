@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   acceptOrder,
+  cancelOrder,
   checkout,
   getFarmerOrders,
   getMyOrders,
@@ -54,6 +55,9 @@ router.get("/my", auth, requireRole("buyer"), getMyOrders);
 
 // Farmer-only incoming orders dashboard (must be registered BEFORE /:id).
 router.get("/farmer", auth, requireRole("farmer"), getFarmerOrders);
+
+// Buyer-only cancel action for pending orders (US-22).
+router.patch("/:id/cancel", auth, requireRole("buyer"), cancelOrder);
 
 // Farmer-only accept / reject actions for pending orders (US-20).
 router.patch("/:id/accept", auth, requireRole("farmer"), acceptOrder);
