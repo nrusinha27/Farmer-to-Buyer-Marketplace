@@ -380,8 +380,25 @@ describe("US-18a: POST /api/orders/checkout", () => {
         .send(validBody),
     ]);
 
-    const statuses = [res1.status, res2.status].sort();
-    assert.deepEqual(statuses, [201, 409]);
+    const winners = [res1, res2].filter((r) => r.status === 201);
+    const rejected = [res1, res2].filter((r) => r.status !== 201);
+
+    // Exactly one request must succeed with 201.
+    assert.equal(winners.length, 1);
+    assert.equal(rejected.length, 1);
+
+    // The losing request may hit the active checkout lock (409 CHECKOUT_IN_PROGRESS)
+    // or arrive right after the first request cleared the cart (400 EMPTY_CART).
+    const loser = rejected[0];
+    const isLocked =
+      loser.status === 409 &&
+      loser.body?.error?.code === "CHECKOUT_IN_PROGRESS";
+    const isEmptyAfterSuccess =
+      loser.status === 400 && loser.body?.error?.code === "EMPTY_CART";
+    assert.ok(
+      isLocked || isEmptyAfterSuccess,
+      `Expected 409 CHECKOUT_IN_PROGRESS or 400 EMPTY_CART, got ${loser.status} ${loser.body?.error?.code}`
+    );
 
     assert.equal(await Order.countDocuments({}), 1);
     assert.equal((await Produce.findById(tomatoes._id)).quantityAvailable, 3);
