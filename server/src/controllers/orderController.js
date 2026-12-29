@@ -1,6 +1,7 @@
 import { Cart } from "../models/Cart.js";
 import { ORDER_STATUSES, Order } from "../models/Order.js";
 import { Produce } from "../models/Produce.js";
+import { Rating } from "../models/Rating.js";
 import { AppError } from "../utils/AppError.js";
 import { generateUniqueOrderNumber } from "../utils/orderNumber.js";
 import { restoreOrderStock } from "../utils/orderStock.js";
@@ -518,7 +519,18 @@ export async function getOrderById(req, res, next) {
       );
     }
 
-    return res.status(200).json({ order: formatOrderDetail(doc) });
+    const orderPayload = formatOrderDetail(doc);
+
+    if (doc.isRated) {
+      const ratingDoc = await Rating.findOne({ orderId: doc._id }).select(
+        "orderId score comment createdAt"
+      );
+      orderPayload.rating = ratingDoc ? ratingDoc.toObject() : null;
+    } else {
+      orderPayload.rating = null;
+    }
+
+    return res.status(200).json({ order: orderPayload });
   } catch (err) {
     return next(err);
   }

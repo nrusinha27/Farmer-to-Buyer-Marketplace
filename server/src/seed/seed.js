@@ -5,6 +5,8 @@ import { User } from "../models/User.js";
 import { Produce } from "../models/Produce.js";
 import { Cart } from "../models/Cart.js";
 import { Order } from "../models/Order.js";
+import { Rating } from "../models/Rating.js";
+import { recalculateFarmerRating } from "../utils/farmerRating.js";
 import { generateUniqueOrderNumber } from "../utils/orderNumber.js";
 
 const SALT_ROUNDS = 10;
@@ -645,12 +647,12 @@ export async function seedDatabase() {
           farmName: farmer.farmName,
           bio: farmer.bio,
           passwordHash,
-          averageRating: 0,
-          ratingCount: 0,
         },
         $setOnInsert: {
           email: farmer.email,
           role: "farmer",
+          averageRating: 0,
+          ratingCount: 0,
         },
       },
       { upsert: true, returnDocument: "after", runValidators: true }
@@ -685,11 +687,18 @@ export async function seedDatabase() {
   const demoBuyerIds = Object.values(buyerByEmail).map((u) => u._id);
   const allDemoUserIds = [...demoFarmerIds, ...demoBuyerIds];
 
-  // 2. Delete ONLY demo-only orders and demo-buyer carts.
-  await Order.deleteMany({
+  // 2. Delete ONLY demo-only orders, ratings belonging to those demo-only orders, and demo-buyer carts.
+  // Ratings on mixed (manual <-> demo) or manual-only orders are never deleted.
+  const demoOnlyOrders = await Order.find({
     buyerId: { $in: demoBuyerIds },
     farmerId: { $in: demoFarmerIds },
-  });
+  }).select("_id");
+  const demoOnlyOrderIds = demoOnlyOrders.map((o) => o._id);
+
+  if (demoOnlyOrderIds.length > 0) {
+    await Rating.deleteMany({ orderId: { $in: demoOnlyOrderIds } });
+    await Order.deleteMany({ _id: { $in: demoOnlyOrderIds } });
+  }
   await Cart.deleteMany({ buyerId: { $in: demoBuyerIds } });
 
   // 3. Collect demo produce IDs still referenced by mixed orders or manual-buyer carts.
@@ -760,6 +769,12 @@ export async function seedDatabase() {
     listingByKey
   );
   const createdOrders = await Order.insertMany(demoOrdersSpec);
+
+  // 7. Recompute averageRating and ratingCount for demo farmers so any surviving
+  // ratings from mixed manual <-> demo orders remain accurately reflected.
+  for (const farmerId of demoFarmerIds) {
+    await recalculateFarmerRating(farmerId);
+  }
 
   return {
     farmersCount: DEMO_FARMERS.length,
