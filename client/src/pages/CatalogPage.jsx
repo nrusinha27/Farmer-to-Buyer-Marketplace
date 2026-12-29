@@ -526,16 +526,21 @@ export default function CatalogPage() {
               const farmDisplay =
                 item.farmer?.farmName || item.farmer?.name || "Local Farm";
               return (
-                <Link
+                <article
                   key={item._id}
-                  to={`/produce/${item._id}`}
                   className="produce-card produce-card-link"
                 >
-                  <CatalogImage
-                    imageUrl={item.imageUrl}
-                    name={item.name}
-                    category={item.category}
-                  />
+                  <Link
+                    to={`/produce/${item._id}`}
+                    className="produce-card-media-link"
+                    aria-label={`View ${item.name}`}
+                  >
+                    <CatalogImage
+                      imageUrl={item.imageUrl}
+                      name={item.name}
+                      category={item.category}
+                    />
+                  </Link>
 
                   <div className="produce-card-body">
                     <div className="produce-card-top">
@@ -545,7 +550,14 @@ export default function CatalogPage() {
                       <FarmerRatingLabel farmer={item.farmer} />
                     </div>
 
-                    <h2 className="produce-title">{item.name}</h2>
+                    <h2 className="produce-title">
+                      <Link
+                        to={`/produce/${item._id}`}
+                        className="produce-title-link"
+                      >
+                        {item.name}
+                      </Link>
+                    </h2>
 
                     <p className="produce-price">
                       {formatINR(item.pricePerUnit)}{" "}
@@ -558,14 +570,24 @@ export default function CatalogPage() {
                     </p>
 
                     <p className="produce-meta">
-                      <strong>Farm:</strong> {farmDisplay}
+                      <strong>Farm:</strong>{" "}
+                      {item.farmer?._id ? (
+                        <Link
+                          to={`/farmers/${item.farmer._id}`}
+                          className="farmer-link"
+                        >
+                          {farmDisplay}
+                        </Link>
+                      ) : (
+                        farmDisplay
+                      )}
                     </p>
 
                     <p className="produce-meta">
                       <strong>Locality:</strong> {item.locality}
                     </p>
                   </div>
-                </Link>
+                </article>
               );
             })}
           </div>

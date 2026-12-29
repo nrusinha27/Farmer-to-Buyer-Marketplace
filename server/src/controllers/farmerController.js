@@ -10,6 +10,40 @@ function getBuyerFirstName(fullName) {
   return first || "Buyer";
 }
 
+// GET /api/farmers/:id — public farmer profile (US-15).
+// Returns ONLY the allowlisted public fields from docs/api-design.md.
+// Never exposes email, phone, address, or passwordHash.
+export async function getFarmerProfile(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid farmer ID: ${id}`));
+    }
+
+    const farmer = await User.findOne({ _id: id, role: "farmer" }).select(
+      "name farmName locality bio averageRating ratingCount"
+    );
+
+    if (!farmer) {
+      return next(new AppError(404, "NOT_FOUND", "Farmer not found"));
+    }
+
+    return res.status(200).json({
+      farmer: {
+        _id: farmer._id,
+        name: farmer.name,
+        farmName: farmer.farmName || "",
+        locality: farmer.locality,
+        bio: farmer.bio || "",
+        averageRating: farmer.averageRating ?? 0,
+        ratingCount: farmer.ratingCount ?? 0,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 // GET /api/farmers/:id/ratings — public paginated reviews for a farmer (US-25).
 // Exposes ONLY buyer first name, score, comment, and createdAt.
 // Never exposes email, phone, address, buyerId, orderId, or passwordHash.
