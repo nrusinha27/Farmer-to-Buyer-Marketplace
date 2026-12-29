@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
+import RejectOrderModal from "../components/RejectOrderModal.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { formatDateIN, formatINR } from "../utils/format.js";
 import {
@@ -11,8 +12,9 @@ import {
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
-// S-14: Farmer read-only order detail page using GET /api/orders/:id (US-19).
-// Accept, Reject (US-20), and delivery status update (US-23) buttons are intentionally not built yet.
+// S-14: Farmer order detail page using GET /api/orders/:id (US-19)
+// and Accept / Reject actions for pending orders (US-20).
+// Delivery status transitions (US-23) and buyer cancel (US-22) belong to later stories.
 export default function FarmerOrderDetailPage() {
   const { id } = useParams();
   const { token } = useAuth();
@@ -21,34 +23,125 @@ export default function FarmerOrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorStatus, setErrorStatus] = useState(null);
   const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState(""); // "" | "accept" | "reject"
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [feedback, setFeedback] = useState(null); // { type, message }
 
-  const fetchOrder = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    setErrorStatus(null);
+  const fetchOrder = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) {
+        setLoading(true);
+      }
+      setError("");
+      setErrorStatus(null);
+      try {
+        const res = await fetch(`${API_BASE_URL}/orders/${id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          setErrorStatus(res.status);
+          setError(data?.error?.message || "Could not load order details.");
+          return;
+        }
+
+        setOrder(data.order);
+      } catch {
+        setError("Could not reach the backend server. Please try again.");
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [id, token]
+  );
+
+  useEffect(() => {
+    fetchOrder();
+  }, [fetchOrder]);
+
+  async function handleAccept() {
+    setActionLoading("accept");
+    setFeedback(null);
     try {
-      const res = await fetch(`${API_BASE_URL}/orders/${id}`, {
+      const res = await fetch(`${API_BASE_URL}/orders/${id}/accept`, {
+        method: "PATCH",
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
 
       if (!res.ok) {
-        setErrorStatus(res.status);
-        setError(data?.error?.message || "Could not load order details.");
+        const message =
+          data?.error?.message || "Could not accept this order. Please retry.";
+        setFeedback({ type: "error", message });
+        if (res.status === 409) {
+          await fetchOrder({ silent: true });
+        }
         return;
       }
 
       setOrder(data.order);
+      setFeedback({
+        type: "success",
+        message: "Order accepted. The buyer can now see the updated status.",
+      });
     } catch {
-      setError("Could not reach the backend server. Please try again.");
+      setFeedback({
+        type: "error",
+        message: "Could not reach the backend server. Please try again.",
+      });
     } finally {
-      setLoading(false);
+      setActionLoading("");
     }
-  }, [id, token]);
+  }
 
-  useEffect(() => {
-    fetchOrder();
-  }, [fetchOrder]);
+  async function handleRejectConfirm(rejectionReason) {
+    setActionLoading("reject");
+    setFeedback(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/orders/${id}/reject`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ rejectionReason }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setRejectModalOpen(false);
+        const message =
+          data?.error?.message || "Could not reject this order. Please retry.";
+        setFeedback({ type: "error", message });
+        if (res.status === 409) {
+          await fetchOrder({ silent: true });
+        }
+        return;
+      }
+
+      setRejectModalOpen(false);
+      setOrder(data.order);
+      if (data.warning) {
+        setFeedback({ type: "warning", message: data.warning });
+      } else {
+        setFeedback({
+          type: "success",
+          message:
+            "Order rejected and ordered stock has been restored to your listings.",
+        });
+      }
+    } catch {
+      setFeedback({
+        type: "error",
+        message: "Could not reach the backend server. Please try again.",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  }
 
   if (loading) {
     return (
@@ -111,6 +204,41 @@ export default function FarmerOrderDetailPage() {
             {getOrderStatusLabel(order.status)}
           </span>
         </div>
+
+        {feedback && (
+          <Alert
+            type={feedback.type}
+            message={feedback.message}
+            onClose={() => setFeedback(null)}
+          />
+        )}
+
+        {order.status === "pending" && (
+          <div className="order-action-bar">
+            <p className="muted order-action-note">
+              This order is waiting for your decision. Rejecting restores the
+              ordered stock automatically.
+            </p>
+            <div className="actions-row order-action-buttons">
+              <button
+                type="button"
+                className="btn"
+                onClick={handleAccept}
+                disabled={Boolean(actionLoading)}
+              >
+                {actionLoading === "accept" ? "Accepting..." : "Accept Order"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => setRejectModalOpen(true)}
+                disabled={Boolean(actionLoading)}
+              >
+                {actionLoading === "reject" ? "Rejecting..." : "Reject Order"}
+              </button>
+            </div>
+          </div>
+        )}
 
         {order.status === "rejected" && (
           <Alert
@@ -220,6 +348,16 @@ export default function FarmerOrderDetailPage() {
           </ul>
         </div>
       </div>
+
+      <RejectOrderModal
+        open={rejectModalOpen}
+        orderNumber={order.orderNumber}
+        loading={actionLoading === "reject"}
+        onConfirm={handleRejectConfirm}
+        onCancel={() => {
+          if (!actionLoading) setRejectModalOpen(false);
+        }}
+      />
     </section>
   );
 }

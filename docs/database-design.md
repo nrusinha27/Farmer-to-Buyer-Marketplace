@@ -388,7 +388,12 @@ Stores buyer ratings & reviews submitted after an order is `delivered`.
   4. *Stale lock:* `checkingOut: true` stays set until the 30-second `checkoutLockAt` timeout expires.
   > [!TIP]
   > In production on MongoDB Atlas / a replica set, wrapping reservation, order creation, and cart clearing inside a single multi-document transaction removes all four crash windows.
-- **Stock restoration on reject / cancel:** Transition the order with `{ _id: orderId, status: "pending", stockRestored: false }` and set `stockRestored: true` atomically before incrementing each item's `quantityAvailable` back—preventing double restoration if a user double-clicks.
+- **Stock restoration on reject / cancel (`US-20` & `US-22`):** Transition the order atomically with `{ _id: orderId, farmerId (or buyerId), status: "pending", stockRestored: false }` and set `stockRestored: true` **before** calling the shared `restoreOrderStock(order)` helper (`server/src/utils/orderStock.js`). This prevents double restoration on double-clicks or simultaneous requests.
+  - **Paused & soft-deleted listings:** `restoreOrderStock` runs `Produce.updateOne({ _id: item.produceId }, { $inc: { quantityAvailable: item.quantity } })` with **no** filter on `isAvailable` or `isDeleted`, so stock is restored accurately without changing either flag.
+  - **Failure & crash limitations on standalone MongoDB:**
+    1. *Hard process crash between setting `stockRestored: true` and completing all `$inc` updates:* the order remains `rejected` (or `cancelled`) with `stockRestored: true`, while some or all items were **not** incremented back (under-restoration, never double-restoration).
+    2. *Runtime DB error or missing `Produce` document for one item:* the helper logs the failure with `orderNumber`, `orderId`, `produceId`, and `quantity`, continues restoring the remaining items, and returns a warning. `stockRestored` stays `true` intentionally so a retry cannot double-restore items that already succeeded.
+    3. *Recovery & production note:* under-restored quantities require manual reconciliation from server logs and `order.items`. In production on MongoDB Atlas / a replica set, wrapping the order status update and `$inc` restorations inside a single multi-document transaction removes this window.
 - **Rating aggregation:** When inserting a new `Rating`, recompute `averageRating` and `ratingCount` for `farmerId` using MongoDB aggregation (`$avg`, `$count`) and update `users` atomically.
 
 ---
