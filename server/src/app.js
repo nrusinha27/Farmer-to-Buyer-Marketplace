@@ -5,6 +5,7 @@ import { getDBStatus } from "./config/db.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import produceRoutes from "./routes/produceRoutes.js";
 
 // Creates and configures the Express app (kept separate from server.js for easy testing).
 // Optional registerRoutes hook allows tests to mount temporary routes before the 404 handler.
@@ -40,6 +41,9 @@ export function createApp({ registerRoutes } = {}) {
 
   // User profile routes (US-04: GET/PATCH /api/users/me).
   app.use("/api/users", userRoutes);
+
+  // Produce listing routes (US-05: POST /api/produce).
+  app.use("/api/produce", produceRoutes);
 
   // Mount feature routes (or temporary routes inside automated tests).
   if (typeof registerRoutes === "function") {

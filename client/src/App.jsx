@@ -5,9 +5,13 @@ import Layout from "./components/Layout.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
+import CatalogPage from "./pages/CatalogPage.jsx";
+import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
+import CreateListingPage from "./pages/CreateListingPage.jsx";
+import FarmerListingsPage from "./pages/FarmerListingsPage.jsx";
 import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
@@ -45,6 +49,15 @@ function AppContent() {
     });
   }
 
+  function handleListingSaved(listing, isEdit) {
+    setAlert({
+      type: "success",
+      message: isEdit
+        ? `Produce listing "${listing.name}" updated (₹${listing.pricePerUnit}/${listing.unit}, stock: ${listing.quantityAvailable}).`
+        : `Produce listing "${listing.name}" created (₹${listing.pricePerUnit}/${listing.unit}, stock: ${listing.quantityAvailable}).`,
+    });
+  }
+
   // Show session restoration errors (expired token or temporary offline warning) if no newer alert is active.
   const activeAlert =
     alert || (sessionError ? { type: "warning", message: sessionError } : null);
@@ -66,28 +79,8 @@ function AppContent() {
     >
       <Routes>
         {/* Public screens */}
-        <Route
-          path="/"
-          element={
-            <PlaceholderPage
-              screenId="S-01"
-              title="Browse Produce"
-              story="US-10 (Sprint 2)"
-              description="Paginated produce catalog with keyword search, filters, and Cash on Delivery ordering."
-            />
-          }
-        />
-        <Route
-          path="/produce/:id"
-          element={
-            <PlaceholderPage
-              screenId="S-02"
-              title="Produce Detail"
-              story="US-11 (Sprint 2)"
-              description="Full listing details, stock count, harvest date, farmer summary, and Add to Cart."
-            />
-          }
-        />
+        <Route path="/" element={<CatalogPage />} />
+        <Route path="/produce/:id" element={<ProduceDetailPage />} />
         <Route
           path="/farmers/:id"
           element={
@@ -187,12 +180,7 @@ function AppContent() {
           path="/farmer/listings"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-11"
-                title="My Produce Listings"
-                story="US-06 / US-08 (Sprint 2)"
-                description="Manage your produce stock, availability toggles, edits, and deletions."
-              />
+              <FarmerListingsPage />
             </ProtectedRoute>
           }
         />
@@ -200,12 +188,7 @@ function AppContent() {
           path="/farmer/listings/new"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-12"
-                title="Add Produce Listing"
-                story="US-05 (Sprint 2)"
-                description="Create a new produce listing with price in ₹, unit, and whole-number stock."
-              />
+              <CreateListingPage mode="create" onListingSaved={handleListingSaved} />
             </ProtectedRoute>
           }
         />
@@ -213,12 +196,7 @@ function AppContent() {
           path="/farmer/listings/:id/edit"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-12"
-                title="Edit Produce Listing"
-                story="US-07 (Sprint 2)"
-                description="Update produce details, price, or available quantity."
-              />
+              <CreateListingPage mode="edit" onListingSaved={handleListingSaved} />
             </ProtectedRoute>
           }
         />
