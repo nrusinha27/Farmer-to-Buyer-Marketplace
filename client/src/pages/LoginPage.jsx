@@ -132,6 +132,7 @@ export default function LoginPage({ onLoggedIn }) {
             name="email"
             type="email"
             className={`input${fieldErrors.email ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.email)}
             value={form.email}
             onChange={handleChange}
             placeholder="e.g. ananya@example.com"
@@ -150,6 +151,7 @@ export default function LoginPage({ onLoggedIn }) {
             name="password"
             type="password"
             className={`input${fieldErrors.password ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.password)}
             value={form.password}
             onChange={handleChange}
             placeholder="Enter your password"

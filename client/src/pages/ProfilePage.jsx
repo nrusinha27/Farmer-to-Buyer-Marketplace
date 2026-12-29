@@ -238,6 +238,7 @@ export default function ProfilePage() {
             name="name"
             type="text"
             className={`input${fieldErrors.name ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.name)}
             value={form.name}
             onChange={handleChange}
           />
@@ -258,6 +259,7 @@ export default function ProfilePage() {
             inputMode="numeric"
             maxLength={10}
             className={`input${fieldErrors.phone ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.phone)}
             value={form.phone}
             onChange={handleChange}
             placeholder="10 digits starting with 6-9"
@@ -277,6 +279,7 @@ export default function ProfilePage() {
             name="locality"
             type="text"
             className={`input${fieldErrors.locality ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.locality)}
             value={form.locality}
             onChange={handleChange}
           />
@@ -315,6 +318,7 @@ export default function ProfilePage() {
                 rows={3}
                 maxLength={500}
                 className={`textarea${fieldErrors.bio ? " input-error" : ""}`}
+                aria-invalid={Boolean(fieldErrors.bio)}
                 value={form.bio}
                 onChange={handleChange}
                 placeholder="Tell buyers about your farm and fresh produce."
@@ -361,6 +365,7 @@ export default function ProfilePage() {
                 inputMode="numeric"
                 maxLength={6}
                 className={`input${fieldErrors.defaultPinCode ? " input-error" : ""}`}
+                aria-invalid={Boolean(fieldErrors.defaultPinCode)}
                 value={form.defaultPinCode}
                 onChange={handleChange}
                 placeholder="6-digit Indian PIN code (e.g. 411057)"
