@@ -9,6 +9,7 @@ import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import CatalogPage from "./pages/CatalogPage.jsx";
 import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
 import CartPage from "./pages/CartPage.jsx";
+import CheckoutPage from "./pages/CheckoutPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
@@ -139,12 +140,7 @@ function AppContent() {
           path="/checkout"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-08"
-                title="Checkout (Cash on Delivery)"
-                story="US-18b (Sprint 4)"
-                description="Confirm delivery address, 6-digit PIN code, and place separate COD orders per farmer."
-              />
+              <CheckoutPage />
             </ProtectedRoute>
           }
         />
