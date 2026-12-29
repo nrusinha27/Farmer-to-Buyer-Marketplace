@@ -88,3 +88,10 @@ export async function login(req, res, next) {
     return next(err);
   }
 }
+
+// GET /api/auth/me — returns the currently authenticated user (US-03).
+export async function me(req, res) {
+  return res.status(200).json({
+    user: req.user.toSafeJSON(),
+  });
+}

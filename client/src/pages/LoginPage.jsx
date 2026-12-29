@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 
@@ -8,9 +8,18 @@ const API_BASE_URL =
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Ensures ?next= only redirects to safe internal relative paths.
+function getSafeNextPath(rawNext, role) {
+  if (rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")) {
+    return rawNext;
+  }
+  return role === "farmer" ? "/farmer/listings" : "/";
+}
+
 // S-05: Login page for farmers and buyers (US-02).
 export default function LoginPage({ onLoggedIn }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { login } = useAuth();
 
   const [form, setForm] = useState({ email: "", password: "" });
@@ -89,9 +98,9 @@ export default function LoginPage({ onLoggedIn }) {
         onLoggedIn(data.user);
       }
 
-      // Send farmers to /farmer/listings and buyers to / (matches US-02).
-      const target = data.user.role === "farmer" ? "/farmer/listings" : "/";
-      navigate(target);
+      // Redirect to safe ?next= path if provided, otherwise farmer -> /farmer/listings, buyer -> /.
+      const target = getSafeNextPath(searchParams.get("next"), data.user.role);
+      navigate(target, { replace: true });
     } catch {
       setFormError("Could not reach the backend server. Please try again.");
     } finally {
