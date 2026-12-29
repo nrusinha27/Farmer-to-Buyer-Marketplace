@@ -8,6 +8,7 @@ import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import CatalogPage from "./pages/CatalogPage.jsx";
 import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
+import CartPage from "./pages/CartPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
@@ -130,12 +131,7 @@ function AppContent() {
           path="/cart"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-07"
-                title="Shopping Cart"
-                story="US-16 / US-17 (Sprint 3)"
-                description="Review items grouped by farmer, adjust quantities, and confirm price updates."
-              />
+              <CartPage />
             </ProtectedRoute>
           }
         />
