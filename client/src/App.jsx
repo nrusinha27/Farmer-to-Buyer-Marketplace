@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
+import RegisterPage from "./pages/RegisterPage.jsx";
 import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
@@ -28,6 +29,13 @@ export default function App() {
     setAlert({
       type: "info",
       message: "Preview logout: returned to guest navbar.",
+    });
+  }
+
+  function handleRegistered(user) {
+    setAlert({
+      type: "success",
+      message: `Account created for ${user.name} (${user.role}). You can log in once US-02 is complete.`,
     });
   }
 
@@ -77,14 +85,7 @@ export default function App() {
           />
           <Route
             path="/register"
-            element={
-              <PlaceholderPage
-                screenId="S-04"
-                title="Register"
-                story="US-01 (Sprint 1)"
-                description="Create a new farmer or buyer account."
-              />
-            }
+            element={<RegisterPage onRegistered={handleRegistered} />}
           />
           <Route
             path="/login"
