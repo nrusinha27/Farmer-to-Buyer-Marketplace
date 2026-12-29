@@ -33,6 +33,23 @@ export function formatINR(amount) {
   return `₹${num.toLocaleString("en-IN")}`;
 }
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+// Strips trailing "/api" so relative /uploads/... paths resolve against the backend origin.
+const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
+
+// Resolves relative /uploads/... paths against the backend URL; keeps full http(s) URLs as-is.
+export function resolveImageUrl(imageUrl) {
+  if (!imageUrl) return "";
+  const trimmed = String(imageUrl).trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("/uploads/")) {
+    return `${BACKEND_ORIGIN}${trimmed}`;
+  }
+  return trimmed;
+}
+
 // Capitalizes the first letter of a simple label (e.g. "vegetables" -> "Vegetables").
 export function capitalize(text) {
   if (!text) return "";
