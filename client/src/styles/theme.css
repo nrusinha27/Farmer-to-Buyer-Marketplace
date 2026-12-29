@@ -218,13 +218,13 @@ a:hover {
   font-weight: 700;
 }
 
-/* Development-only role preview bar (removed in US-03) */
+/* Development-only link bar for /dev/health (excluded from production builds) */
 .dev-bar {
   background: #fff8e6;
   border-bottom: 1px solid #f3d28a;
   color: #7a4f01;
   font-size: 0.85rem;
-  padding: 0.45rem 0;
+  padding: 0.4rem 0;
 }
 
 .dev-bar-inner {
@@ -233,13 +233,6 @@ a:hover {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.dev-role-buttons {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
 }
 
 .dev-chip {
@@ -252,14 +245,9 @@ a:hover {
   cursor: pointer;
 }
 
-.dev-chip:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.dev-chip.active {
-  background: #7a4f01;
-  color: #ffffff;
+.dev-chip:hover {
+  text-decoration: none;
+  background: #fdf2d6;
 }
 
 /* Reusable alert/toast banner */

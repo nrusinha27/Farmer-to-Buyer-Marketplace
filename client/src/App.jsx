@@ -2,6 +2,8 @@ import { useState } from "react";
 import { BrowserRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import Layout from "./components/Layout.jsx";
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
@@ -9,48 +11,26 @@ import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
 
-// Inner router component so we can access both useAuth() and useNavigate().
-// TODO (US-03): Remove temporary previewRole state, add session restore and protected routes.
+// Inner router component with access to AuthContext and navigation.
 function AppContent() {
   const navigate = useNavigate();
-  const { user, isAuthenticated, logout } = useAuth();
-  const [previewRole, setPreviewRole] = useState("guest");
+  const { user, isAuthenticated, sessionError, clearSessionError, logout } =
+    useAuth();
   const [alert, setAlert] = useState(null);
 
-  // Real logged-in user role always takes priority over the temporary dev preview bar.
-  const effectiveRole = isAuthenticated ? user.role : previewRole;
-  const homePath = effectiveRole === "farmer" ? "/farmer/listings" : "/";
-
-  function handleSelectPreviewRole(nextRole) {
-    if (isAuthenticated) return;
-    setPreviewRole(nextRole);
-    setAlert({
-      type: "info",
-      message: `DEV preview switched navbar to "${nextRole}" view.`,
-    });
-  }
+  const role = isAuthenticated ? user.role : "guest";
+  const homePath = role === "farmer" ? "/farmer/listings" : "/";
 
   function handleLogout() {
-    if (isAuthenticated) {
-      logout();
-      setPreviewRole("guest");
-      setAlert({
-        type: "info",
-        message: "You have been logged out.",
-      });
-      navigate("/");
-      return;
-    }
-
-    setPreviewRole("guest");
+    logout();
     setAlert({
       type: "info",
-      message: "Preview logout: returned to guest navbar.",
+      message: "You have been logged out.",
     });
+    navigate("/");
   }
 
   function handleRegistered(newUser) {
-    setPreviewRole("guest");
     setAlert({
       type: "success",
       message: `Welcome, ${newUser.name}! Your ${newUser.role} account is ready and you are now logged in.`,
@@ -58,21 +38,30 @@ function AppContent() {
   }
 
   function handleLoggedIn(loggedInUser) {
-    setPreviewRole("guest");
     setAlert({
       type: "success",
       message: `Welcome back, ${loggedInUser.name}! Logged in as ${loggedInUser.role}.`,
     });
   }
 
+  // Show session restoration errors (expired token or temporary offline warning) if no newer alert is active.
+  const activeAlert =
+    alert || (sessionError ? { type: "warning", message: sessionError } : null);
+
+  function handleDismissAlert() {
+    if (alert) {
+      setAlert(null);
+    } else if (sessionError) {
+      clearSessionError();
+    }
+  }
+
   return (
     <Layout
-      role={effectiveRole}
-      isAuthenticated={isAuthenticated}
-      onSelectPreviewRole={handleSelectPreviewRole}
+      role={role}
       onLogout={handleLogout}
-      alert={alert}
-      onDismissAlert={() => setAlert(null)}
+      alert={activeAlert}
+      onDismissAlert={handleDismissAlert}
     >
       <Routes>
         {/* Public screens */}
@@ -109,128 +98,158 @@ function AppContent() {
             />
           }
         />
+
+        {/* Guest-only screens (redirect logged-in users away) */}
         <Route
           path="/register"
-          element={<RegisterPage onRegistered={handleRegistered} />}
+          element={
+            <GuestRoute>
+              <RegisterPage onRegistered={handleRegistered} />
+            </GuestRoute>
+          }
         />
         <Route
           path="/login"
-          element={<LoginPage onLoggedIn={handleLoggedIn} />}
-        />
-
-        {/* Authenticated shared screen */}
-        <Route
-          path="/profile"
           element={
-            <PlaceholderPage
-              screenId="S-06"
-              title="My Profile"
-              story="US-04 (Sprint 1)"
-              description="View and update your profile, mobile number, locality, and role-specific details."
-            />
+            <GuestRoute>
+              <LoginPage onLoggedIn={handleLoggedIn} />
+            </GuestRoute>
           }
         />
 
-        {/* Buyer screens */}
+        {/* Authenticated shared screen (buyer or farmer) */}
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <PlaceholderPage
+                screenId="S-06"
+                title="My Profile"
+                story="US-04 (Sprint 1)"
+                description="View and update your profile, mobile number, locality, and role-specific details."
+              />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Buyer-only screens */}
         <Route
           path="/cart"
           element={
-            <PlaceholderPage
-              screenId="S-07"
-              title="Shopping Cart"
-              story="US-16 / US-17 (Sprint 3)"
-              description="Review items grouped by farmer, adjust quantities, and confirm price updates."
-            />
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-07"
+                title="Shopping Cart"
+                story="US-16 / US-17 (Sprint 3)"
+                description="Review items grouped by farmer, adjust quantities, and confirm price updates."
+              />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/checkout"
           element={
-            <PlaceholderPage
-              screenId="S-08"
-              title="Checkout (Cash on Delivery)"
-              story="US-18b (Sprint 4)"
-              description="Confirm delivery address, 6-digit PIN code, and place separate COD orders per farmer."
-            />
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-08"
+                title="Checkout (Cash on Delivery)"
+                story="US-18b (Sprint 4)"
+                description="Confirm delivery address, 6-digit PIN code, and place separate COD orders per farmer."
+              />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/orders"
           element={
-            <PlaceholderPage
-              screenId="S-09"
-              title="My Orders"
-              story="US-21 (Sprint 4)"
-              description="View past and active orders with status filters."
-            />
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-09"
+                title="My Orders"
+                story="US-21 (Sprint 4)"
+                description="View past and active orders with status filters."
+              />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/orders/:id"
           element={
-            <PlaceholderPage
-              screenId="S-10"
-              title="Order Detail & Tracking"
-              story="US-21 / US-22 / US-24 (Sprints 4-5)"
-              description="Track order status timeline, cancel pending orders, or rate delivered orders."
-            />
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-10"
+                title="Order Detail & Tracking"
+                story="US-21 / US-22 / US-24 (Sprints 4-5)"
+                description="Track order status timeline, cancel pending orders, or rate delivered orders."
+              />
+            </ProtectedRoute>
           }
         />
 
-        {/* Farmer screens */}
+        {/* Farmer-only screens */}
         <Route
           path="/farmer/listings"
           element={
-            <PlaceholderPage
-              screenId="S-11"
-              title="My Produce Listings"
-              story="US-06 / US-08 (Sprint 2)"
-              description="Manage your produce stock, availability toggles, edits, and deletions."
-            />
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-11"
+                title="My Produce Listings"
+                story="US-06 / US-08 (Sprint 2)"
+                description="Manage your produce stock, availability toggles, edits, and deletions."
+              />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/farmer/listings/new"
           element={
-            <PlaceholderPage
-              screenId="S-12"
-              title="Add Produce Listing"
-              story="US-05 (Sprint 2)"
-              description="Create a new produce listing with price in ₹, unit, and whole-number stock."
-            />
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-12"
+                title="Add Produce Listing"
+                story="US-05 (Sprint 2)"
+                description="Create a new produce listing with price in ₹, unit, and whole-number stock."
+              />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/farmer/listings/:id/edit"
           element={
-            <PlaceholderPage
-              screenId="S-12"
-              title="Edit Produce Listing"
-              story="US-07 (Sprint 2)"
-              description="Update produce details, price, or available quantity."
-            />
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-12"
+                title="Edit Produce Listing"
+                story="US-07 (Sprint 2)"
+                description="Update produce details, price, or available quantity."
+              />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/farmer/orders"
           element={
-            <PlaceholderPage
-              screenId="S-13"
-              title="Incoming Orders"
-              story="US-19 (Sprint 4)"
-              description="Review incoming Cash on Delivery orders filtered by status."
-            />
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-13"
+                title="Incoming Orders"
+                story="US-19 (Sprint 4)"
+                description="Review incoming Cash on Delivery orders filtered by status."
+              />
+            </ProtectedRoute>
           }
         />
         <Route
           path="/farmer/orders/:id"
           element={
-            <PlaceholderPage
-              screenId="S-14"
-              title="Farmer Order Detail"
-              story="US-20 / US-23 (Sprint 4)"
-              description="Accept or reject pending orders and update delivery status."
-            />
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-14"
+                title="Farmer Order Detail"
+                story="US-20 / US-23 (Sprint 4)"
+                description="Accept or reject pending orders and update delivery status."
+              />
+            </ProtectedRoute>
           }
         />
 

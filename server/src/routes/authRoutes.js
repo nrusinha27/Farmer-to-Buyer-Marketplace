@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { login, register } from "../controllers/authController.js";
+import { login, me, register } from "../controllers/authController.js";
+import { auth } from "../middleware/auth.js";
 import { rules, validateBody } from "../utils/validate.js";
 
 const router = Router();
@@ -42,5 +43,6 @@ const validateLogin = validateBody({
 
 router.post("/register", validateRegister, register);
 router.post("/login", validateLogin, login);
+router.get("/me", auth, me);
 
 export default router;
