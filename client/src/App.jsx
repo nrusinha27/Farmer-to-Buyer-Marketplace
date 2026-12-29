@@ -7,6 +7,7 @@ import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
 import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
@@ -122,12 +123,7 @@ function AppContent() {
           path="/profile"
           element={
             <ProtectedRoute>
-              <PlaceholderPage
-                screenId="S-06"
-                title="My Profile"
-                story="US-04 (Sprint 1)"
-                description="View and update your profile, mobile number, locality, and role-specific details."
-              />
+              <ProfilePage />
             </ProtectedRoute>
           }
         />

@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { getDBStatus } from "./config/db.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/authRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
 
 // Creates and configures the Express app (kept separate from server.js for easy testing).
 // Optional registerRoutes hook allows tests to mount temporary routes before the 404 handler.
@@ -34,8 +35,11 @@ export function createApp({ registerRoutes } = {}) {
     });
   });
 
-  // Auth routes (US-01: register).
+  // Auth routes (US-01 register, US-02 login, US-03 me).
   app.use("/api/auth", authRoutes);
+
+  // User profile routes (US-04: GET/PATCH /api/users/me).
+  app.use("/api/users", userRoutes);
 
   // Mount feature routes (or temporary routes inside automated tests).
   if (typeof registerRoutes === "function") {

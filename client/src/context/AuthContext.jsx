@@ -86,6 +86,10 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }
 
+  function updateUser(nextUser) {
+    setUser(nextUser);
+  }
+
   function logout() {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken(null);
@@ -102,6 +106,7 @@ export function AuthProvider({ children }) {
     clearSessionError: () => setSessionError(""),
     isAuthenticated: Boolean(token && user),
     login,
+    updateUser,
     logout,
   };
 
