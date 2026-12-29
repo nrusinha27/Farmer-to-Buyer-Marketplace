@@ -3,10 +3,11 @@ import {
   createProduce,
   deleteProduce,
   getMyProduce,
+  getProduceById,
   listPublicProduce,
   updateProduce,
 } from "../controllers/produceController.js";
-import { auth, requireRole } from "../middleware/auth.js";
+import { auth, optionalAuth, requireRole } from "../middleware/auth.js";
 import { PRODUCE_CATEGORIES, PRODUCE_UNITS } from "../models/Produce.js";
 import { rules, validateBody } from "../utils/validate.js";
 
@@ -108,8 +109,11 @@ const validateUpdateProduce = validateBody({
 // Public paginated catalog endpoint (US-10).
 router.get("/", listPublicProduce);
 
-// Farmer-only endpoint to list own non-deleted produce (must stay before any /:id route).
+// Farmer-only endpoint to list own non-deleted produce (must stay before /:id routes).
 router.get("/mine", auth, requireRole("farmer"), getMyProduce);
+
+// Public produce detail endpoint with optional token check for paused owner preview (US-11).
+router.get("/:id", optionalAuth, getProduceById);
 
 // Farmer-only endpoint to create a produce listing (US-05).
 router.post("/", auth, requireRole("farmer"), validateCreateProduce, createProduce);

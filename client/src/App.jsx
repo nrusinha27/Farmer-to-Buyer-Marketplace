@@ -6,6 +6,7 @@ import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import CatalogPage from "./pages/CatalogPage.jsx";
+import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
@@ -79,17 +80,7 @@ function AppContent() {
       <Routes>
         {/* Public screens */}
         <Route path="/" element={<CatalogPage />} />
-        <Route
-          path="/produce/:id"
-          element={
-            <PlaceholderPage
-              screenId="S-02"
-              title="Produce Detail"
-              story="US-11 (Sprint 2)"
-              description="Full listing details, stock count, harvest date, farmer summary, and Add to Cart."
-            />
-          }
-        />
+        <Route path="/produce/:id" element={<ProduceDetailPage />} />
         <Route
           path="/farmers/:id"
           element={
