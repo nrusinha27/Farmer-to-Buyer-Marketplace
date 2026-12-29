@@ -3,7 +3,12 @@ import { Link } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-import { capitalize, formatDateIN, formatINR } from "../utils/format.js";
+import {
+  capitalize,
+  formatDateIN,
+  formatINR,
+  resolveImageUrl,
+} from "../utils/format.js";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -19,14 +24,19 @@ function CategoryPlaceholder({ category }) {
 
 function ListingImage({ imageUrl, name, category }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const resolved = resolveImageUrl(imageUrl);
 
-  if (!imageUrl || imgFailed) {
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolved]);
+
+  if (!resolved || imgFailed) {
     return <CategoryPlaceholder category={category} />;
   }
 
   return (
     <img
-      src={imageUrl}
+      src={resolved}
       alt={name}
       className="produce-thumb"
       onError={() => setImgFailed(true)}

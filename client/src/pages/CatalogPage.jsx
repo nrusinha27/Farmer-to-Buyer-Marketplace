@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
-import { capitalize, formatINR } from "../utils/format.js";
+import { capitalize, formatINR, resolveImageUrl } from "../utils/format.js";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -19,8 +19,13 @@ const CATEGORIES = [
 
 function CatalogImage({ imageUrl, name, category }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const resolved = resolveImageUrl(imageUrl);
 
-  if (!imageUrl || imgFailed) {
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolved]);
+
+  if (!resolved || imgFailed) {
     return (
       <div className="produce-placeholder" aria-hidden="true">
         <span>{capitalize(category)}</span>
@@ -30,7 +35,7 @@ function CatalogImage({ imageUrl, name, category }) {
 
   return (
     <img
-      src={imageUrl}
+      src={resolved}
       alt={name}
       className="produce-thumb"
       onError={() => setImgFailed(true)}

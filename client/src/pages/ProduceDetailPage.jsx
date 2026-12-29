@@ -2,15 +2,25 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-import { capitalize, formatDateIN, formatINR } from "../utils/format.js";
+import {
+  capitalize,
+  formatDateIN,
+  formatINR,
+  resolveImageUrl,
+} from "../utils/format.js";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 function DetailImage({ imageUrl, name, category }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const resolved = resolveImageUrl(imageUrl);
 
-  if (!imageUrl || imgFailed) {
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolved]);
+
+  if (!resolved || imgFailed) {
     return (
       <div className="detail-placeholder" aria-hidden="true">
         <span>{capitalize(category)}</span>
@@ -20,7 +30,7 @@ function DetailImage({ imageUrl, name, category }) {
 
   return (
     <img
-      src={imageUrl}
+      src={resolved}
       alt={name}
       className="detail-image"
       onError={() => setImgFailed(true)}
