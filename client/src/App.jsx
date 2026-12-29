@@ -8,6 +8,7 @@ import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
+import CreateListingPage from "./pages/CreateListingPage.jsx";
 import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
@@ -42,6 +43,13 @@ function AppContent() {
     setAlert({
       type: "success",
       message: `Welcome back, ${loggedInUser.name}! Logged in as ${loggedInUser.role}.`,
+    });
+  }
+
+  function handleListingCreated(listing) {
+    setAlert({
+      type: "success",
+      message: `Produce listing "${listing.name}" created (₹${listing.pricePerUnit}/${listing.unit}, stock: ${listing.quantityAvailable}).`,
     });
   }
 
@@ -192,6 +200,8 @@ function AppContent() {
                 title="My Produce Listings"
                 story="US-06 / US-08 (Sprint 2)"
                 description="Manage your produce stock, availability toggles, edits, and deletions."
+                actionTo="/farmer/listings/new"
+                actionLabel="Add Produce"
               />
             </ProtectedRoute>
           }
@@ -200,12 +210,7 @@ function AppContent() {
           path="/farmer/listings/new"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-12"
-                title="Add Produce Listing"
-                story="US-05 (Sprint 2)"
-                description="Create a new produce listing with price in ₹, unit, and whole-number stock."
-              />
+              <CreateListingPage onListingCreated={handleListingCreated} />
             </ProtectedRoute>
           }
         />
