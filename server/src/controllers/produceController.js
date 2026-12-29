@@ -1,4 +1,4 @@
-import { Produce } from "../models/Produce.js";
+import { PRODUCE_CATEGORIES, Produce } from "../models/Produce.js";
 import { AppError } from "../utils/AppError.js";
 import { escapeRegex, isValidObjectId } from "../utils/validate.js";
 
@@ -25,8 +25,8 @@ function formatPublicListing(doc) {
   };
 }
 
-// GET /api/produce — public paginated catalog with keyword search (US-10, US-12).
-// Filters and sorting are intentionally left to US-13 and US-14.
+// GET /api/produce — public paginated catalog with keyword search and filters (US-10, US-12, US-13).
+// Sorting is intentionally left to US-14.
 export async function listPublicProduce(req, res, next) {
   try {
     const parsedPage = Number.parseInt(req.query.page, 10);
@@ -53,6 +53,84 @@ export async function listPublicProduce(req, res, next) {
         { description: searchRegex },
         { category: searchRegex },
       ];
+    }
+
+    // US-13: Validate category, minPrice, maxPrice, and locality filters.
+    const details = [];
+
+    const rawCategory =
+      typeof req.query.category === "string" ? req.query.category.trim() : "";
+    if (rawCategory) {
+      if (!PRODUCE_CATEGORIES.includes(rawCategory)) {
+        details.push({
+          field: "category",
+          message: `category must be one of: ${PRODUCE_CATEGORIES.join(", ")}`,
+        });
+      } else {
+        filter.category = rawCategory;
+      }
+    }
+
+    const rawMinPrice =
+      typeof req.query.minPrice === "string" ? req.query.minPrice.trim() : "";
+    const rawMaxPrice =
+      typeof req.query.maxPrice === "string" ? req.query.maxPrice.trim() : "";
+
+    let minPrice;
+    let maxPrice;
+
+    if (rawMinPrice !== "") {
+      const num = Number(rawMinPrice);
+      if (!Number.isFinite(num) || num < 0) {
+        details.push({
+          field: "minPrice",
+          message: "minPrice must be a number >= 0",
+        });
+      } else {
+        minPrice = num;
+      }
+    }
+
+    if (rawMaxPrice !== "") {
+      const num = Number(rawMaxPrice);
+      if (!Number.isFinite(num) || num < 0) {
+        details.push({
+          field: "maxPrice",
+          message: "maxPrice must be a number >= 0",
+        });
+      } else {
+        maxPrice = num;
+      }
+    }
+
+    if (
+      minPrice !== undefined &&
+      maxPrice !== undefined &&
+      minPrice > maxPrice
+    ) {
+      details.push({
+        field: "minPrice",
+        message: "minPrice cannot be greater than maxPrice",
+      });
+    }
+
+    if (details.length > 0) {
+      return next(
+        new AppError(400, "VALIDATION_ERROR", "Invalid filter parameters", details)
+      );
+    }
+
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      filter.pricePerUnit = {};
+      if (minPrice !== undefined) filter.pricePerUnit.$gte = minPrice;
+      if (maxPrice !== undefined) filter.pricePerUnit.$lte = maxPrice;
+    }
+
+    // US-13: Locality uses a case-insensitive, escaped partial regex match.
+    const rawLocality =
+      typeof req.query.locality === "string" ? req.query.locality.trim() : "";
+    if (rawLocality) {
+      filter.locality = new RegExp(escapeRegex(rawLocality), "i");
     }
 
     const [total, docs] = await Promise.all([

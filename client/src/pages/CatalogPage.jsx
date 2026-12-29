@@ -8,6 +8,15 @@ const API_BASE_URL =
 
 const PAGE_LIMIT = 12;
 
+const CATEGORIES = [
+  "vegetables",
+  "fruits",
+  "grains",
+  "dairy",
+  "herbs",
+  "other",
+];
+
 function CatalogImage({ imageUrl, name, category }) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -40,17 +49,31 @@ function FarmerRatingLabel({ farmer }) {
   );
 }
 
-// S-01: Public paginated produce catalog with keyword search (US-10, US-12).
-// Filters and sorting are intentionally left to US-13 and US-14.
+// S-01: Public paginated produce catalog with search & filters (US-10, US-12, US-13).
+// Sorting is intentionally left to US-14.
 export default function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Keep q and page in the URL so searches can be bookmarked, refreshed, and shared.
+  // Keep search, filters, and page in the URL for bookmarking and refresh persistence.
   const activeQuery = (searchParams.get("q") || "").trim();
+  const activeCategory = (searchParams.get("category") || "").trim();
+  const activeMinPrice = (searchParams.get("minPrice") || "").trim();
+  const activeMaxPrice = (searchParams.get("maxPrice") || "").trim();
+  const activeLocality = (searchParams.get("locality") || "").trim();
   const parsedPage = Number.parseInt(searchParams.get("page") || "1", 10);
   const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
+  const hasActiveFilters = Boolean(
+    activeCategory || activeMinPrice || activeMaxPrice || activeLocality
+  );
+
   const [searchInput, setSearchInput] = useState(activeQuery);
+  const [categoryInput, setCategoryInput] = useState(activeCategory);
+  const [minPriceInput, setMinPriceInput] = useState(activeMinPrice);
+  const [maxPriceInput, setMaxPriceInput] = useState(activeMaxPrice);
+  const [localityInput, setLocalityInput] = useState(activeLocality);
+  const [filterError, setFilterError] = useState("");
+
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({
     total: 0,
@@ -61,22 +84,52 @@ export default function CatalogPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Sync the input field if the URL changes (e.g. browser back/forward).
+  // Sync local inputs if the URL changes (e.g. browser back/forward or refresh).
   useEffect(() => {
     setSearchInput(activeQuery);
-  }, [activeQuery]);
+    setCategoryInput(activeCategory);
+    setMinPriceInput(activeMinPrice);
+    setMaxPriceInput(activeMaxPrice);
+    setLocalityInput(activeLocality);
+  }, [
+    activeQuery,
+    activeCategory,
+    activeMinPrice,
+    activeMaxPrice,
+    activeLocality,
+  ]);
 
-  const fetchCatalog = useCallback(async (targetQuery, targetPage) => {
+  function buildUrlParams({
+    q = activeQuery,
+    category = activeCategory,
+    minPrice = activeMinPrice,
+    maxPrice = activeMaxPrice,
+    locality = activeLocality,
+    targetPage = 1,
+  }) {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (category) params.set("category", category);
+    if (minPrice !== "") params.set("minPrice", minPrice);
+    if (maxPrice !== "") params.set("maxPrice", maxPrice);
+    if (locality) params.set("locality", locality);
+    params.set("page", String(targetPage));
+    return params;
+  }
+
+  const fetchCatalog = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams({
-        page: String(targetPage),
+        page: String(page),
         limit: String(PAGE_LIMIT),
       });
-      if (targetQuery) {
-        params.set("q", targetQuery);
-      }
+      if (activeQuery) params.set("q", activeQuery);
+      if (activeCategory) params.set("category", activeCategory);
+      if (activeMinPrice !== "") params.set("minPrice", activeMinPrice);
+      if (activeMaxPrice !== "") params.set("maxPrice", activeMaxPrice);
+      if (activeLocality) params.set("locality", activeLocality);
 
       const res = await fetch(`${API_BASE_URL}/produce?${params.toString()}`);
       const data = await res.json();
@@ -95,36 +148,135 @@ export default function CatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [
+    page,
+    activeQuery,
+    activeCategory,
+    activeMinPrice,
+    activeMaxPrice,
+    activeLocality,
+  ]);
 
   useEffect(() => {
-    fetchCatalog(activeQuery, page);
-  }, [activeQuery, page, fetchCatalog]);
+    fetchCatalog();
+  }, [fetchCatalog]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
     const trimmed = searchInput.trim();
-    const nextParams = new URLSearchParams();
-    if (trimmed) {
-      nextParams.set("q", trimmed);
-    }
-    // Always reset to page 1 on a new search.
-    nextParams.set("page", "1");
-    setSearchParams(nextParams);
+    // Preserve active filters and reset to page 1.
+    setSearchParams(buildUrlParams({ q: trimmed, targetPage: 1 }));
   }
 
   function handleClearSearch() {
     setSearchInput("");
+    setSearchParams(buildUrlParams({ q: "", targetPage: 1 }));
+  }
+
+  function validatePriceInputs(minStr, maxStr) {
+    const hasMin = minStr !== "";
+    const hasMax = maxStr !== "";
+
+    if (hasMin) {
+      const minVal = Number(minStr);
+      if (!Number.isFinite(minVal) || minVal < 0) {
+        return "Min price must be a number >= ₹0.";
+      }
+    }
+
+    if (hasMax) {
+      const maxVal = Number(maxStr);
+      if (!Number.isFinite(maxVal) || maxVal < 0) {
+        return "Max price must be a number >= ₹0.";
+      }
+    }
+
+    if (hasMin && hasMax && Number(minStr) > Number(maxStr)) {
+      return "Min price cannot be greater than max price.";
+    }
+
+    return "";
+  }
+
+  function handleCategoryChange(e) {
+    const nextCategory = e.target.value;
+    setCategoryInput(nextCategory);
+
+    // Apply immediately while keeping valid price/locality inputs and resetting to page 1.
+    const minStr = minPriceInput.trim();
+    const maxStr = maxPriceInput.trim();
+    const err = validatePriceInputs(minStr, maxStr);
+    if (err) {
+      setFilterError(err);
+      return;
+    }
+    setFilterError("");
+    setSearchParams(
+      buildUrlParams({
+        category: nextCategory,
+        minPrice: minStr,
+        maxPrice: maxStr,
+        locality: localityInput.trim(),
+        targetPage: 1,
+      })
+    );
+  }
+
+  function handleApplyFilters(e) {
+    e.preventDefault();
+    const minStr = minPriceInput.trim();
+    const maxStr = maxPriceInput.trim();
+    const locStr = localityInput.trim();
+
+    const err = validatePriceInputs(minStr, maxStr);
+    if (err) {
+      setFilterError(err);
+      return;
+    }
+
+    setFilterError("");
+    setSearchParams(
+      buildUrlParams({
+        category: categoryInput,
+        minPrice: minStr,
+        maxPrice: maxStr,
+        locality: locStr,
+        targetPage: 1,
+      })
+    );
+  }
+
+  // Clear Filters keeps the current search text (q) and resets to page 1 (US-13).
+  function handleClearFilters() {
+    setCategoryInput("");
+    setMinPriceInput("");
+    setMaxPriceInput("");
+    setLocalityInput("");
+    setFilterError("");
+    setSearchParams(
+      buildUrlParams({
+        q: activeQuery,
+        category: "",
+        minPrice: "",
+        maxPrice: "",
+        locality: "",
+        targetPage: 1,
+      })
+    );
+  }
+
+  function handleClearAll() {
+    setSearchInput("");
+    setCategoryInput("");
+    setMinPriceInput("");
+    setMaxPriceInput("");
+    setLocalityInput("");
+    setFilterError("");
     setSearchParams({});
   }
 
   function handlePageChange(nextPage) {
-    const nextParams = new URLSearchParams();
-    if (activeQuery) {
-      nextParams.set("q", activeQuery);
-    }
-    nextParams.set("page", String(nextPage));
-    setSearchParams(nextParams);
+    setSearchParams(buildUrlParams({ targetPage: nextPage }));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -169,23 +321,140 @@ export default function CatalogPage() {
         )}
       </form>
 
-      {activeQuery && !loading && !error && (
+      {/* Responsive filter panel (US-13) */}
+      <form
+        className="filter-panel card"
+        onSubmit={handleApplyFilters}
+        aria-label="Filter produce"
+        noValidate
+      >
+        <div className="filter-grid">
+          <div className="form-group">
+            <label className="form-label" htmlFor="filter-category">
+              Category
+            </label>
+            <select
+              id="filter-category"
+              className="select"
+              value={categoryInput}
+              onChange={handleCategoryChange}
+            >
+              <option value="">All Categories</option>
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {capitalize(cat)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="filter-min-price">
+              Min Price (₹)
+            </label>
+            <input
+              id="filter-min-price"
+              type="number"
+              min="0"
+              step="any"
+              className="input"
+              value={minPriceInput}
+              onChange={(e) => setMinPriceInput(e.target.value)}
+              placeholder="0"
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="filter-max-price">
+              Max Price (₹)
+            </label>
+            <input
+              id="filter-max-price"
+              type="number"
+              min="0"
+              step="any"
+              className="input"
+              value={maxPriceInput}
+              onChange={(e) => setMaxPriceInput(e.target.value)}
+              placeholder="500"
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="filter-locality">
+              Locality
+            </label>
+            <input
+              id="filter-locality"
+              type="text"
+              className="input"
+              value={localityInput}
+              onChange={(e) => setLocalityInput(e.target.value)}
+              placeholder="e.g. Pune, Nashik"
+            />
+          </div>
+        </div>
+
+        {filterError && (
+          <p className="field-error filter-error" role="alert">
+            {filterError}
+          </p>
+        )}
+
+        <div className="filter-actions">
+          <button type="submit" className="btn btn-sm">
+            Apply Filters
+          </button>
+          {(hasActiveFilters ||
+            categoryInput ||
+            minPriceInput ||
+            maxPriceInput ||
+            localityInput) && (
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={handleClearFilters}
+            >
+              Clear Filters
+            </button>
+          )}
+        </div>
+      </form>
+
+      {(activeQuery || hasActiveFilters) && !loading && !error && (
         <p className="search-summary muted">
-          Showing {pagination.total} result{pagination.total === 1 ? "" : "s"}{" "}
-          for <strong>&ldquo;{activeQuery}&rdquo;</strong>
+          Showing {pagination.total} result{pagination.total === 1 ? "" : "s"}
+          {activeQuery && (
+            <>
+              {" "}
+              for <strong>&ldquo;{activeQuery}&rdquo;</strong>
+            </>
+          )}
+          {hasActiveFilters && " with active filters"}
         </p>
       )}
 
       {error && (
         <div className="card">
           <Alert type="error" message={error} />
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => fetchCatalog(activeQuery, page)}
-          >
-            Retry
-          </button>
+          <div className="actions-row">
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={fetchCatalog}
+            >
+              Retry
+            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={handleClearFilters}
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -197,21 +466,42 @@ export default function CatalogPage() {
 
       {!loading && !error && items.length === 0 && (
         <div className="card empty-state">
-          {activeQuery ? (
+          {activeQuery || hasActiveFilters ? (
             <>
               <h2>No matching produce found</h2>
               <p className="muted">
-                We couldn&apos;t find any active produce matching{" "}
-                <strong>&ldquo;{activeQuery}&rdquo;</strong>. Try a different
-                keyword or clear your search.
+                No active produce matched your current search or filter
+                selection.
               </p>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={handleClearSearch}
-              >
-                Clear Search
-              </button>
+              <div className="actions-row empty-actions">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={handleClearFilters}
+                  >
+                    Clear Filters
+                  </button>
+                )}
+                {activeQuery && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={handleClearSearch}
+                  >
+                    Clear Search
+                  </button>
+                )}
+                {activeQuery && hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handleClearAll}
+                  >
+                    Clear All
+                  </button>
+                )}
+              </div>
             </>
           ) : (
             <>
