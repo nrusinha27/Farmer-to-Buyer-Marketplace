@@ -707,6 +707,33 @@ a:hover {
   font-size: 0.92rem;
 }
 
+/* Filter Panel (US-13) */
+.filter-panel {
+  padding: 1rem 1.15rem;
+  margin-bottom: 1rem;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+}
+
+.filter-error {
+  margin: 0.65rem 0 0;
+}
+
+.filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.empty-actions {
+  justify-content: center;
+}
+
 .produce-card-link {
   color: inherit;
   text-decoration: none;
