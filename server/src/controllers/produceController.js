@@ -134,3 +134,38 @@ export async function updateProduce(req, res, next) {
     return next(err);
   }
 }
+
+// DELETE /api/produce/:id — soft-deletes a listing owned by the logged-in farmer (US-08).
+// Never removes the document from MongoDB so historical orders stay traceable.
+export async function deleteProduce(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid produce ID: ${id}`));
+    }
+
+    const existing = await Produce.findOne({ _id: id, isDeleted: false });
+    if (!existing) {
+      return next(new AppError(404, "NOT_FOUND", "Produce listing not found"));
+    }
+
+    if (existing.farmerId.toString() !== req.user._id.toString()) {
+      return next(
+        new AppError(
+          403,
+          "FORBIDDEN",
+          "You do not have permission to delete this listing"
+        )
+      );
+    }
+
+    await Produce.updateOne(
+      { _id: existing._id },
+      { $set: { isDeleted: true, isAvailable: false } }
+    );
+
+    return res.status(200).json({ message: "Listing deleted" });
+  } catch (err) {
+    return next(err);
+  }
+}

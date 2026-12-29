@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   createProduce,
+  deleteProduce,
   getMyProduce,
   updateProduce,
 } from "../controllers/produceController.js";
@@ -111,5 +112,8 @@ router.post("/", auth, requireRole("farmer"), validateCreateProduce, createProdu
 
 // Farmer-only endpoint to update own produce listing (US-07).
 router.patch("/:id", auth, requireRole("farmer"), validateUpdateProduce, updateProduce);
+
+// Farmer-only endpoint to soft-delete own produce listing (US-08).
+router.delete("/:id", auth, requireRole("farmer"), deleteProduce);
 
 export default router;
