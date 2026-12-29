@@ -252,6 +252,11 @@ a:hover {
   cursor: pointer;
 }
 
+.dev-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .dev-chip.active {
   background: #7a4f01;
   color: #ffffff;

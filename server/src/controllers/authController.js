@@ -53,3 +53,38 @@ export async function register(req, res, next) {
     return next(err);
   }
 }
+
+// Generic error used for both unknown email and wrong password so we do not leak account existence.
+const INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
+
+// POST /api/auth/login — verifies email and password, returns JWT and safe user object (US-02).
+export async function login(req, res, next) {
+  try {
+    const email = String(req.body.email).trim().toLowerCase();
+    const password = String(req.body.password);
+
+    // Explicitly select passwordHash because User schema excludes it by default.
+    const user = await User.findOne({ email }).select("+passwordHash");
+    if (!user) {
+      return next(
+        new AppError(401, "UNAUTHORIZED", INVALID_CREDENTIALS_MESSAGE)
+      );
+    }
+
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    if (!isMatch) {
+      return next(
+        new AppError(401, "UNAUTHORIZED", INVALID_CREDENTIALS_MESSAGE)
+      );
+    }
+
+    const token = signToken(user);
+
+    return res.status(200).json({
+      token,
+      user: user.toSafeJSON(),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}

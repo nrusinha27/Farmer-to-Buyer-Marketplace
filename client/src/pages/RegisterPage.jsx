@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -9,10 +10,11 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
 const PIN_CODE_REGEX = /^\d{6}$/;
 
-// S-04: Registration page for both farmer and buyer roles (US-01).
-// Token storage and session persistence are intentionally left to US-03.
+// S-04: Registration page for both farmer and buyer roles (US-01, updated in US-02 to log in immediately).
+// Session restore on refresh is intentionally left to US-03.
 export default function RegisterPage({ onRegistered }) {
   const navigate = useNavigate();
+  const { login } = useAuth();
 
   const [form, setForm] = useState({
     role: "buyer",
@@ -156,6 +158,8 @@ export default function RegisterPage({ onRegistered }) {
         return;
       }
 
+      // Store token & user immediately so newly registered users are logged in.
+      login(data.token, data.user);
       if (onRegistered) {
         onRegistered(data.user);
       }
