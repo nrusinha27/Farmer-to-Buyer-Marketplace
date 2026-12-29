@@ -1,64 +1,277 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { BrowserRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
+import Layout from "./components/Layout.jsx";
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import GuestRoute from "./components/GuestRoute.jsx";
+import PlaceholderPage from "./pages/PlaceholderPage.jsx";
+import RegisterPage from "./pages/RegisterPage.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
+import HealthCheckPage from "./pages/HealthCheckPage.jsx";
+import NotFoundPage from "./pages/NotFoundPage.jsx";
+import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+// Inner router component with access to AuthContext and navigation.
+function AppContent() {
+  const navigate = useNavigate();
+  const { user, isAuthenticated, sessionError, clearSessionError, logout } =
+    useAuth();
+  const [alert, setAlert] = useState(null);
 
-// Starter EN-01 screen: checks GET /api/health to verify the frontend can reach the backend and MongoDB.
-// This will be replaced with the role-aware layout shell in EN-03.
-export default function App() {
-  const [health, setHealth] = useState(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const role = isAuthenticated ? user.role : "guest";
+  const homePath = role === "farmer" ? "/farmer/listings" : "/";
 
-  async function checkHealth() {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(`${API_BASE_URL}/health`);
-      const data = await res.json();
-      setHealth(data);
-      if (!res.ok) {
-        setError(`Server responded with status ${res.status}`);
-      }
-    } catch {
-      setHealth(null);
-      setError("Could not reach the backend server. Is it running?");
-    } finally {
-      setLoading(false);
+  function handleLogout() {
+    logout();
+    setAlert({
+      type: "info",
+      message: "You have been logged out.",
+    });
+    navigate("/");
+  }
+
+  function handleRegistered(newUser) {
+    setAlert({
+      type: "success",
+      message: `Welcome, ${newUser.name}! Your ${newUser.role} account is ready and you are now logged in.`,
+    });
+  }
+
+  function handleLoggedIn(loggedInUser) {
+    setAlert({
+      type: "success",
+      message: `Welcome back, ${loggedInUser.name}! Logged in as ${loggedInUser.role}.`,
+    });
+  }
+
+  // Show session restoration errors (expired token or temporary offline warning) if no newer alert is active.
+  const activeAlert =
+    alert || (sessionError ? { type: "warning", message: sessionError } : null);
+
+  function handleDismissAlert() {
+    if (alert) {
+      setAlert(null);
+    } else if (sessionError) {
+      clearSessionError();
     }
   }
 
-  useEffect(() => {
-    checkHealth();
-  }, []);
-
   return (
-    <main className="starter-container">
-      <div className="starter-card">
-        <h1>FarmDirect</h1>
-        <p className="subtitle">
-          Farmer-to-Buyer Marketplace — EN-01 Project Skeleton
-        </p>
+    <Layout
+      role={role}
+      onLogout={handleLogout}
+      alert={activeAlert}
+      onDismissAlert={handleDismissAlert}
+    >
+      <Routes>
+        {/* Public screens */}
+        <Route
+          path="/"
+          element={
+            <PlaceholderPage
+              screenId="S-01"
+              title="Browse Produce"
+              story="US-10 (Sprint 2)"
+              description="Paginated produce catalog with keyword search, filters, and Cash on Delivery ordering."
+            />
+          }
+        />
+        <Route
+          path="/produce/:id"
+          element={
+            <PlaceholderPage
+              screenId="S-02"
+              title="Produce Detail"
+              story="US-11 (Sprint 2)"
+              description="Full listing details, stock count, harvest date, farmer summary, and Add to Cart."
+            />
+          }
+        />
+        <Route
+          path="/farmers/:id"
+          element={
+            <PlaceholderPage
+              screenId="S-03"
+              title="Farmer Public Profile"
+              story="US-15 (Sprint 5)"
+              description="Public farm profile with active listings and buyer reviews."
+            />
+          }
+        />
 
-        {loading && <p>Checking backend health...</p>}
+        {/* Guest-only screens (redirect logged-in users away) */}
+        <Route
+          path="/register"
+          element={
+            <GuestRoute>
+              <RegisterPage onRegistered={handleRegistered} />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <GuestRoute>
+              <LoginPage onLoggedIn={handleLoggedIn} />
+            </GuestRoute>
+          }
+        />
 
-        {!loading && error && <p className="status error">{error}</p>}
+        {/* Authenticated shared screen (buyer or farmer) */}
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
 
-        {!loading && health && (
-          <div className="status-grid">
-            <p>
-              <strong>Backend status:</strong> {health.status}
-            </p>
-            <p>
-              <strong>Database status:</strong> {health.db}
-            </p>
-          </div>
+        {/* Buyer-only screens */}
+        <Route
+          path="/cart"
+          element={
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-07"
+                title="Shopping Cart"
+                story="US-16 / US-17 (Sprint 3)"
+                description="Review items grouped by farmer, adjust quantities, and confirm price updates."
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout"
+          element={
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-08"
+                title="Checkout (Cash on Delivery)"
+                story="US-18b (Sprint 4)"
+                description="Confirm delivery address, 6-digit PIN code, and place separate COD orders per farmer."
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-09"
+                title="My Orders"
+                story="US-21 (Sprint 4)"
+                description="View past and active orders with status filters."
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/orders/:id"
+          element={
+            <ProtectedRoute allowedRoles={["buyer"]}>
+              <PlaceholderPage
+                screenId="S-10"
+                title="Order Detail & Tracking"
+                story="US-21 / US-22 / US-24 (Sprints 4-5)"
+                description="Track order status timeline, cancel pending orders, or rate delivered orders."
+              />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Farmer-only screens */}
+        <Route
+          path="/farmer/listings"
+          element={
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-11"
+                title="My Produce Listings"
+                story="US-06 / US-08 (Sprint 2)"
+                description="Manage your produce stock, availability toggles, edits, and deletions."
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/farmer/listings/new"
+          element={
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-12"
+                title="Add Produce Listing"
+                story="US-05 (Sprint 2)"
+                description="Create a new produce listing with price in ₹, unit, and whole-number stock."
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/farmer/listings/:id/edit"
+          element={
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-12"
+                title="Edit Produce Listing"
+                story="US-07 (Sprint 2)"
+                description="Update produce details, price, or available quantity."
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/farmer/orders"
+          element={
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-13"
+                title="Incoming Orders"
+                story="US-19 (Sprint 4)"
+                description="Review incoming Cash on Delivery orders filtered by status."
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/farmer/orders/:id"
+          element={
+            <ProtectedRoute allowedRoles={["farmer"]}>
+              <PlaceholderPage
+                screenId="S-14"
+                title="Farmer Order Detail"
+                story="US-20 / US-23 (Sprint 4)"
+                description="Accept or reject pending orders and update delivery status."
+              />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Development-only health check page */}
+        {import.meta.env.DEV && (
+          <Route path="/dev/health" element={<HealthCheckPage />} />
         )}
 
-        <button type="button" onClick={checkHealth} disabled={loading}>
-          Re-check Health
-        </button>
-      </div>
-    </main>
+        {/* System / fallback screens */}
+        <Route
+          path="/unauthorized"
+          element={<UnauthorizedPage homePath={homePath} />}
+        />
+        <Route path="*" element={<NotFoundPage homePath={homePath} />} />
+      </Routes>
+    </Layout>
+  );
+}
+
+// Main app entry wrapping the router with AuthProvider.
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <AppContent />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
