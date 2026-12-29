@@ -2,6 +2,73 @@ import { Produce } from "../models/Produce.js";
 import { AppError } from "../utils/AppError.js";
 import { isValidObjectId } from "../utils/validate.js";
 
+// Helper to attach only safe public farmer fields to catalog listings.
+function formatPublicListing(doc) {
+  const obj = doc.toObject();
+  const farmerDoc = obj.farmerId;
+
+  const farmer = farmerDoc
+    ? {
+        _id: farmerDoc._id,
+        name: farmerDoc.name,
+        farmName: farmerDoc.farmName || "",
+        locality: farmerDoc.locality,
+        averageRating: farmerDoc.averageRating ?? 0,
+        ratingCount: farmerDoc.ratingCount ?? 0,
+      }
+    : null;
+
+  return {
+    ...obj,
+    farmerId: farmerDoc ? farmerDoc._id : obj.farmerId,
+    farmer,
+  };
+}
+
+// GET /api/produce — public paginated catalog of active, in-stock, non-deleted listings (US-10).
+// Search, filters, and sorting are intentionally left to US-12, US-13, and US-14.
+export async function listPublicProduce(req, res, next) {
+  try {
+    const parsedPage = Number.parseInt(req.query.page, 10);
+    const parsedLimit = Number.parseInt(req.query.limit, 10);
+
+    const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    // Default 12, clamped strictly to 1..50 per docs/api-design.md.
+    const rawLimit =
+      Number.isInteger(parsedLimit) && parsedLimit >= 1 ? parsedLimit : 12;
+    const limit = Math.min(rawLimit, 50);
+
+    const filter = {
+      isDeleted: false,
+      isAvailable: true,
+      quantityAvailable: { $gt: 0 },
+    };
+
+    const [total, docs] = await Promise.all([
+      Produce.countDocuments(filter),
+      Produce.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate("farmerId", "name farmName locality averageRating ratingCount"),
+    ]);
+
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+    return res.status(200).json({
+      data: docs.map(formatPublicListing),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 // POST /api/produce — creates a new produce listing for the logged-in farmer (US-05).
 export async function createProduce(req, res, next) {
   try {

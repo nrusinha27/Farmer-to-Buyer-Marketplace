@@ -5,6 +5,7 @@ import Layout from "./components/Layout.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
+import CatalogPage from "./pages/CatalogPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
@@ -77,17 +78,7 @@ function AppContent() {
     >
       <Routes>
         {/* Public screens */}
-        <Route
-          path="/"
-          element={
-            <PlaceholderPage
-              screenId="S-01"
-              title="Browse Produce"
-              story="US-10 (Sprint 2)"
-              description="Paginated produce catalog with keyword search, filters, and Cash on Delivery ordering."
-            />
-          }
-        />
+        <Route path="/" element={<CatalogPage />} />
         <Route
           path="/produce/:id"
           element={
