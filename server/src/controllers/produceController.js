@@ -1,4 +1,6 @@
 import { Produce } from "../models/Produce.js";
+import { AppError } from "../utils/AppError.js";
+import { isValidObjectId } from "../utils/validate.js";
 
 // POST /api/produce — creates a new produce listing for the logged-in farmer (US-05).
 export async function createProduce(req, res, next) {
@@ -52,6 +54,82 @@ export async function getMyProduce(req, res, next) {
     }).sort({ createdAt: -1 });
 
     return res.status(200).json({ data: listings });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// PATCH /api/produce/:id — edits a listing owned by the logged-in farmer (US-07).
+// farmerId and isDeleted can NEVER be modified through this endpoint.
+export async function updateProduce(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid produce ID: ${id}`));
+    }
+
+    const existing = await Produce.findOne({ _id: id, isDeleted: false });
+    if (!existing) {
+      return next(new AppError(404, "NOT_FOUND", "Produce listing not found"));
+    }
+
+    // Verify ownership — another farmer cannot edit this listing.
+    if (existing.farmerId.toString() !== req.user._id.toString()) {
+      return next(
+        new AppError(
+          403,
+          "FORBIDDEN",
+          "You do not have permission to edit this listing"
+        )
+      );
+    }
+
+    const updates = {};
+    const has = (field) => Object.prototype.hasOwnProperty.call(req.body, field);
+
+    if (has("name")) updates.name = String(req.body.name).trim();
+    if (has("category")) updates.category = req.body.category;
+    if (has("pricePerUnit")) updates.pricePerUnit = Number(req.body.pricePerUnit);
+    if (has("unit")) updates.unit = req.body.unit;
+    if (has("quantityAvailable")) {
+      updates.quantityAvailable = Number(req.body.quantityAvailable);
+    }
+    if (has("locality")) updates.locality = String(req.body.locality).trim();
+    if (has("description")) {
+      updates.description =
+        req.body.description === null || req.body.description === undefined
+          ? ""
+          : String(req.body.description).trim();
+    }
+    if (has("imageUrl")) {
+      updates.imageUrl =
+        req.body.imageUrl === null || req.body.imageUrl === undefined
+          ? ""
+          : String(req.body.imageUrl).trim();
+    }
+    if (has("harvestDate")) {
+      updates.harvestDate =
+        req.body.harvestDate === null ||
+        req.body.harvestDate === undefined ||
+        String(req.body.harvestDate).trim() === ""
+          ? null
+          : new Date(req.body.harvestDate);
+    }
+    if (has("isAvailable")) {
+      updates.isAvailable = req.body.isAvailable;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(200).json({ listing: existing });
+    }
+
+    const listing = await Produce.findByIdAndUpdate(
+      existing._id,
+      { $set: updates },
+      { returnDocument: "after", runValidators: true }
+    );
+
+    return res.status(200).json({ listing });
   } catch (err) {
     return next(err);
   }

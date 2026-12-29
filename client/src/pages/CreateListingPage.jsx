@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+import { toDateInputIN } from "../utils/format.js";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -18,28 +19,101 @@ const CATEGORIES = [
 
 const UNITS = ["kg", "dozen", "piece", "bundle", "litre"];
 
-// S-12 (Create mode): Form for farmers to create a new produce listing (US-05).
+const EMPTY_FORM = {
+  name: "",
+  category: "vegetables",
+  pricePerUnit: "",
+  unit: "kg",
+  quantityAvailable: "",
+  harvestDate: "",
+  locality: "",
+  description: "",
+  imageUrl: "",
+  isAvailable: true,
+};
+
+function listingToForm(listing) {
+  return {
+    name: listing.name || "",
+    category: listing.category || "vegetables",
+    pricePerUnit: String(listing.pricePerUnit ?? ""),
+    unit: listing.unit || "kg",
+    quantityAvailable: String(listing.quantityAvailable ?? ""),
+    harvestDate: toDateInputIN(listing.harvestDate),
+    locality: listing.locality || "",
+    description: listing.description || "",
+    imageUrl: listing.imageUrl || "",
+    isAvailable: Boolean(listing.isAvailable),
+  };
+}
+
+// S-12: Shared form for creating (US-05) and editing (US-07) a produce listing.
 // Image file upload is planned for US-09; only optional imageUrl is supported here.
-export default function CreateListingPage({ onListingCreated }) {
+export default function CreateListingPage({ mode = "create", onListingSaved }) {
+  const isEdit = mode === "edit";
+  const { id } = useParams();
   const navigate = useNavigate();
   const { token, user } = useAuth();
 
-  const [form, setForm] = useState({
-    name: "",
-    category: "vegetables",
-    pricePerUnit: "",
-    unit: "kg",
-    quantityAvailable: "",
-    harvestDate: "",
-    locality: "",
-    description: "",
-    imageUrl: "",
-    isAvailable: true,
-  });
-
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [loadingListing, setLoadingListing] = useState(isEdit);
+  const [loadError, setLoadError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // In edit mode, load current values from GET /api/produce/mine (GET /api/produce/:id belongs to US-11).
+  useEffect(() => {
+    if (!isEdit) {
+      setForm(EMPTY_FORM);
+      setLoadingListing(false);
+      setLoadError("");
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadListing() {
+      setLoadingListing(true);
+      setLoadError("");
+      try {
+        const res = await fetch(`${API_BASE_URL}/produce/mine`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+
+        if (cancelled) return;
+
+        if (!res.ok) {
+          setLoadError(data?.error?.message || "Could not load your listings.");
+          return;
+        }
+
+        const found = (data.data || []).find((item) => item._id === id);
+        if (!found) {
+          setLoadError(
+            "Listing not found. It may have been deleted or belong to another farmer."
+          );
+          return;
+        }
+
+        setForm(listingToForm(found));
+      } catch {
+        if (!cancelled) {
+          setLoadError("Could not reach the backend server. Please try again.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingListing(false);
+        }
+      }
+    }
+
+    loadListing();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, id, token]);
 
   function handleChange(e) {
     const { name, value, type, checked } = e.target;
@@ -80,15 +154,16 @@ export default function CreateListingPage({ onListingCreated }) {
     }
 
     const qty = Number(form.quantityAvailable);
-    if (
-      form.quantityAvailable === "" ||
-      !Number.isInteger(qty) ||
-      qty < 0
-    ) {
+    if (form.quantityAvailable === "" || !Number.isInteger(qty) || qty < 0) {
       errors.quantityAvailable = "Enter a whole number >= 0";
     }
 
-    if (form.locality.trim() !== "" && form.locality.trim().length < 2) {
+    if (isEdit && !form.locality.trim()) {
+      errors.locality = "Locality is required";
+    } else if (
+      form.locality.trim() !== "" &&
+      form.locality.trim().length < 2
+    ) {
       errors.locality = "Locality must be at least 2 characters";
     }
 
@@ -121,18 +196,21 @@ export default function CreateListingPage({ onListingCreated }) {
       description: form.description.trim(),
       imageUrl: form.imageUrl.trim(),
       isAvailable: form.isAvailable,
+      harvestDate: form.harvestDate === "" ? null : form.harvestDate,
     };
 
-    if (form.locality.trim() !== "") {
+    if (isEdit || form.locality.trim() !== "") {
       payload.locality = form.locality.trim();
     }
-    if (form.harvestDate !== "") {
-      payload.harvestDate = form.harvestDate;
-    }
+
+    const url = isEdit
+      ? `${API_BASE_URL}/produce/${id}`
+      : `${API_BASE_URL}/produce`;
+    const method = isEdit ? "PATCH" : "POST";
 
     try {
-      const res = await fetch(`${API_BASE_URL}/produce`, {
-        method: "POST",
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -151,12 +229,15 @@ export default function CreateListingPage({ onListingCreated }) {
           }
           setFieldErrors(mapped);
         }
-        setFormError(data?.error?.message || "Could not create listing.");
+        setFormError(
+          data?.error?.message ||
+            (isEdit ? "Could not update listing." : "Could not create listing.")
+        );
         return;
       }
 
-      if (onListingCreated) {
-        onListingCreated(data.listing);
+      if (onListingSaved) {
+        onListingSaved(data.listing, isEdit);
       }
       navigate("/farmer/listings");
     } catch {
@@ -166,13 +247,37 @@ export default function CreateListingPage({ onListingCreated }) {
     }
   }
 
+  if (loadingListing) {
+    return (
+      <section className="card form-card">
+        <p className="muted">Loading listing details...</p>
+      </section>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <section className="card form-card">
+        <span className="pill">S-12 · Edit Produce Listing</span>
+        <h1>Cannot Edit Listing</h1>
+        <Alert type="error" message={loadError} />
+        <Link to="/farmer/listings" className="btn btn-outline">
+          Back to My Listings
+        </Link>
+      </section>
+    );
+  }
+
   return (
     <section className="card form-card">
-      <span className="pill">S-12 · New Produce Listing</span>
-      <h1>Add Produce Listing</h1>
+      <span className="pill">
+        {isEdit ? "S-12 · Edit Produce Listing" : "S-12 · New Produce Listing"}
+      </span>
+      <h1>{isEdit ? "Edit Produce Listing" : "Add Produce Listing"}</h1>
       <p className="muted">
-        List fresh produce for direct Cash on Delivery orders (prices in ₹ INR,
-        whole-number quantities).
+        {isEdit
+          ? "Update your produce details, price in ₹, or remaining whole-number stock."
+          : "List fresh produce for direct Cash on Delivery orders (prices in ₹ INR, whole-number quantities)."}
       </p>
 
       <Alert
@@ -314,7 +419,7 @@ export default function CreateListingPage({ onListingCreated }) {
         {/* Locality */}
         <div className="form-group">
           <label className="form-label" htmlFor="locality">
-            Locality (optional)
+            Locality {isEdit ? "*" : "(optional)"}
           </label>
           <input
             id="locality"
@@ -324,7 +429,7 @@ export default function CreateListingPage({ onListingCreated }) {
             value={form.locality}
             onChange={handleChange}
             placeholder={
-              user?.locality
+              !isEdit && user?.locality
                 ? `Defaults to your profile locality (${user.locality})`
                 : "e.g. Pune - Hinjewadi"
             }
@@ -379,7 +484,7 @@ export default function CreateListingPage({ onListingCreated }) {
           )}
         </div>
 
-        {/* Availability toggle */}
+        {/* Availability checkbox */}
         <label className="checkbox-row" htmlFor="isAvailable">
           <input
             id="isAvailable"
@@ -388,12 +493,18 @@ export default function CreateListingPage({ onListingCreated }) {
             checked={form.isAvailable}
             onChange={handleChange}
           />
-          <span>Available for buyers right away</span>
+          <span>Available for buyers</span>
         </label>
 
         <div className="actions-row">
           <button type="submit" className="btn" disabled={submitting}>
-            {submitting ? "Creating listing..." : "Create Listing"}
+            {submitting
+              ? isEdit
+                ? "Saving changes..."
+                : "Creating listing..."
+              : isEdit
+                ? "Save Changes"
+                : "Create Listing"}
           </button>
           <Link to="/farmer/listings" className="btn btn-outline">
             Cancel
