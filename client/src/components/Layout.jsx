@@ -6,6 +6,7 @@ import Alert from "./Alert.jsx";
 // Shared page shell wrapping Navbar, optional dev role preview bar, alert banner, content, and Footer.
 export default function Layout({
   role,
+  isAuthenticated = false,
   onSelectPreviewRole,
   onLogout,
   alert,
@@ -16,18 +17,22 @@ export default function Layout({
     <div className="app-shell">
       <Navbar role={role} cartCount={0} onLogout={onLogout} />
 
-      {/* TODO (US-03): Remove this temporary development-only role preview bar once AuthContext exists. */}
+      {/* TODO (US-03): Remove this temporary development-only role preview bar. */}
       {import.meta.env.DEV && (
         <div className="dev-bar">
           <div className="container dev-bar-inner">
             <span>
-              <strong>DEV ONLY</strong> — Preview navbar role (removed in US-03):
+              <strong>DEV ONLY</strong> —{" "}
+              {isAuthenticated
+                ? `Logged in as ${role} (logout to preview roles):`
+                : "Preview navbar role (removed in US-03):"}
             </span>
             <div className="dev-role-buttons">
               {["guest", "buyer", "farmer"].map((option) => (
                 <button
                   key={option}
                   type="button"
+                  disabled={isAuthenticated}
                   className={`dev-chip${role === option ? " active" : ""}`}
                   onClick={() => onSelectPreviewRole(option)}
                 >

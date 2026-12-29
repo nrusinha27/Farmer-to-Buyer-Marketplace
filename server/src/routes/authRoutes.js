@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { register } from "../controllers/authController.js";
+import { login, register } from "../controllers/authController.js";
 import { rules, validateBody } from "../utils/validate.js";
 
 const router = Router();
@@ -34,6 +34,13 @@ const validateRegister = validateBody({
       : null,
 });
 
+// Reusable validation schema for POST /api/auth/login (US-02).
+const validateLogin = validateBody({
+  email: (v) => rules.required(v, "email") || rules.email(v),
+  password: (v) => rules.required(v, "password"),
+});
+
 router.post("/register", validateRegister, register);
+router.post("/login", validateLogin, login);
 
 export default router;
