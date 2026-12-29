@@ -320,6 +320,26 @@ function formatBuyerOrderSummary(doc) {
   };
 }
 
+// Formats an order returned in the farmer's incoming orders list (US-19).
+// Includes buyer's name and phone (needed for COD delivery coordination), never email or passwordHash.
+function formatFarmerOrderSummary(doc) {
+  const obj = doc.toObject();
+  const buyerDoc = obj.buyerId;
+
+  return {
+    ...obj,
+    buyerId: buyerDoc ? buyerDoc._id : obj.buyerId,
+    buyer: buyerDoc
+      ? {
+          _id: buyerDoc._id,
+          name: buyerDoc.name,
+          phone: buyerDoc.phone,
+          locality: buyerDoc.locality,
+        }
+      : null,
+  };
+}
+
 // Formats a full order detail for the owning buyer or farmer.
 // Phone is shared ONLY between the two parties of this specific order; email/passwordHash are never exposed.
 export function formatOrderDetail(doc) {
@@ -393,6 +413,62 @@ export async function getMyOrders(req, res, next) {
 
     return res.status(200).json({
       data: docs.map(formatBuyerOrderSummary),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// GET /api/orders/farmer — paginated incoming orders for the logged-in farmer (US-19).
+export async function getFarmerOrders(req, res, next) {
+  try {
+    const parsedPage = Number.parseInt(req.query.page, 10);
+    const parsedLimit = Number.parseInt(req.query.limit, 10);
+
+    const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const rawLimit =
+      Number.isInteger(parsedLimit) && parsedLimit >= 1 ? parsedLimit : 12;
+    const limit = Math.min(rawLimit, 50);
+
+    const filter = { farmerId: req.user._id };
+
+    const rawStatus =
+      typeof req.query.status === "string" ? req.query.status.trim() : "";
+    if (rawStatus) {
+      if (!ORDER_STATUSES.includes(rawStatus)) {
+        return next(
+          new AppError(400, "VALIDATION_ERROR", "Invalid order status filter", [
+            {
+              field: "status",
+              message: `status must be one of: ${ORDER_STATUSES.join(", ")}`,
+            },
+          ])
+        );
+      }
+      filter.status = rawStatus;
+    }
+
+    const [total, pendingCount, docs] = await Promise.all([
+      Order.countDocuments(filter),
+      Order.countDocuments({ farmerId: req.user._id, status: "pending" }),
+      Order.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate("buyerId", "name phone locality"),
+    ]);
+
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+    return res.status(200).json({
+      data: docs.map(formatFarmerOrderSummary),
+      pendingCount,
       pagination: {
         total,
         page,

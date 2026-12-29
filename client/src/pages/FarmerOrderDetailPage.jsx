@@ -1,0 +1,225 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import Alert from "../components/Alert.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { formatDateIN, formatINR } from "../utils/format.js";
+import {
+  getOrderStatusClass,
+  getOrderStatusLabel,
+} from "../utils/orderStatus.js";
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+// S-14: Farmer read-only order detail page using GET /api/orders/:id (US-19).
+// Accept, Reject (US-20), and delivery status update (US-23) buttons are intentionally not built yet.
+export default function FarmerOrderDetailPage() {
+  const { id } = useParams();
+  const { token } = useAuth();
+
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [errorStatus, setErrorStatus] = useState(null);
+  const [error, setError] = useState("");
+
+  const fetchOrder = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    setErrorStatus(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/orders/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setErrorStatus(res.status);
+        setError(data?.error?.message || "Could not load order details.");
+        return;
+      }
+
+      setOrder(data.order);
+    } catch {
+      setError("Could not reach the backend server. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [id, token]);
+
+  useEffect(() => {
+    fetchOrder();
+  }, [fetchOrder]);
+
+  if (loading) {
+    return (
+      <section className="card">
+        <p className="muted">Loading order details...</p>
+      </section>
+    );
+  }
+
+  if (error || !order) {
+    const title =
+      errorStatus === 403
+        ? "Access denied"
+        : errorStatus === 404 || errorStatus === 400
+          ? "Order not found"
+          : "Could not load order";
+
+    return (
+      <section className="card empty-state">
+        <span className="pill">S-14 · Farmer Order Detail</span>
+        <h1>{title}</h1>
+        <Alert type="error" message={error || "Order unavailable."} />
+        <div className="actions-row empty-actions">
+          {!errorStatus && (
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={fetchOrder}
+            >
+              Retry
+            </button>
+          )}
+          <Link to="/farmer/orders" className="btn">
+            Back to Incoming Orders
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <div className="detail-breadcrumb">
+        <Link to="/farmer/orders">&larr; Back to Incoming Orders</Link>
+      </div>
+
+      <div className="card">
+        <div className="page-header order-detail-header">
+          <div>
+            <span className="pill">S-14 · Incoming Order Detail</span>
+            <h1 className="order-number-heading">{order.orderNumber}</h1>
+            <p className="muted catalog-subtitle">
+              Placed on {formatDateIN(order.createdAt)} · Cash on Delivery (₹
+              INR)
+            </p>
+          </div>
+          <span
+            className={`status-badge status-badge-lg ${getOrderStatusClass(order.status)}`}
+          >
+            {getOrderStatusLabel(order.status)}
+          </span>
+        </div>
+
+        {order.status === "rejected" && (
+          <Alert
+            type="error"
+            message={`This order was rejected.${order.rejectionReason ? ` Reason: ${order.rejectionReason}` : ""}`}
+          />
+        )}
+
+        {order.status === "cancelled" && (
+          <Alert
+            type="warning"
+            message="This order was cancelled by the buyer."
+          />
+        )}
+
+        {/* Ordered items snapshot table */}
+        <div className="detail-section">
+          <h2>Items Ordered</h2>
+          <div className="table-wrap">
+            <table className="order-table">
+              <thead>
+                <tr>
+                  <th>Produce</th>
+                  <th>Qty</th>
+                  <th>Unit Price</th>
+                  <th>Line Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.items.map((item, idx) => (
+                  <tr key={`${item.produceId}-${idx}`}>
+                    <td>{item.produceName}</td>
+                    <td>
+                      {item.quantity} {item.unit}
+                    </td>
+                    <td>
+                      {formatINR(item.pricePerUnit)} / {item.unit}
+                    </td>
+                    <td>
+                      <strong>{formatINR(item.lineTotal)}</strong>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={3} className="table-total-label">
+                    Total to collect on delivery (COD)
+                  </td>
+                  <td className="table-total-value">
+                    {formatINR(order.totalAmount)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        {/* Buyer & delivery details */}
+        <div className="order-info-grid">
+          <div className="info-box">
+            <h3>Buyer Contact</h3>
+            <p className="info-line">
+              <strong>{order.buyer?.name || "Buyer"}</strong>
+            </p>
+            {order.buyer?.locality && (
+              <p className="info-line">{order.buyer.locality}</p>
+            )}
+            {order.buyer?.phone && (
+              <p className="info-line">
+                <strong>Mobile:</strong> {order.buyer.phone}
+              </p>
+            )}
+          </div>
+
+          <div className="info-box">
+            <h3>Delivery Details</h3>
+            <p className="info-line">{order.deliveryAddress}</p>
+            <p className="info-line">
+              <strong>PIN Code:</strong> {order.deliveryPinCode}
+            </p>
+            {order.notes && (
+              <p className="info-line muted">
+                <strong>Notes:</strong> {order.notes}
+              </p>
+            )}
+            <p className="info-line field-hint">
+              Payment Method: Cash on Delivery (COD) only.
+            </p>
+          </div>
+        </div>
+
+        {/* Status history log */}
+        <div className="detail-section timeline-section">
+          <h2>Status History</h2>
+          <ul className="history-list">
+            {(order.statusHistory || []).map((entry, index) => (
+              <li key={`${entry.status}-${index}`} className="history-row">
+                <span
+                  className={`status-badge ${getOrderStatusClass(entry.status)}`}
+                >
+                  {getOrderStatusLabel(entry.status)}
+                </span>
+                <span className="muted">{formatDateIN(entry.updatedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
