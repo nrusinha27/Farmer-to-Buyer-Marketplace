@@ -8,6 +8,7 @@ import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import CatalogPage from "./pages/CatalogPage.jsx";
 import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
+import FarmerProfilePage from "./pages/FarmerProfilePage.jsx";
 import CartPage from "./pages/CartPage.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
 import BuyerOrdersPage from "./pages/BuyerOrdersPage.jsx";
@@ -91,17 +92,7 @@ function AppContent() {
         {/* Public screens */}
         <Route path="/" element={<CatalogPage />} />
         <Route path="/produce/:id" element={<ProduceDetailPage />} />
-        <Route
-          path="/farmers/:id"
-          element={
-            <PlaceholderPage
-              screenId="S-03"
-              title="Farmer Public Profile"
-              story="US-15 (Sprint 5)"
-              description="Public farm profile with active listings and buyer reviews."
-            />
-          }
-        />
+        <Route path="/farmers/:id" element={<FarmerProfilePage />} />
 
         {/* Guest-only screens (redirect logged-in users away) */}
         <Route

@@ -56,7 +56,21 @@ export async function listPublicProduce(req, res, next) {
     }
 
     // US-13: Validate category, minPrice, maxPrice, and locality filters.
+    // US-15: Also supports optional farmerId filter for the farmer public profile.
     const details = [];
+
+    const rawFarmerId =
+      typeof req.query.farmerId === "string" ? req.query.farmerId.trim() : "";
+    if (rawFarmerId) {
+      if (!isValidObjectId(rawFarmerId)) {
+        details.push({
+          field: "farmerId",
+          message: "farmerId must be a valid ID",
+        });
+      } else {
+        filter.farmerId = rawFarmerId;
+      }
+    }
 
     const rawCategory =
       typeof req.query.category === "string" ? req.query.category.trim() : "";

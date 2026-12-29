@@ -361,6 +361,62 @@ a:hover {
   margin-top: 1rem;
 }
 
+/* S-03 Farmer public profile & non-nested catalog links (US-15) */
+.produce-card-media-link {
+  display: block;
+}
+
+.produce-title-link {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.produce-title-link:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.farmer-link {
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.farmer-profile-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.farmer-profile-title {
+  margin: 0 0 0.4rem;
+  font-size: 1.6rem;
+}
+
+.farmer-profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.94rem;
+}
+
+.farmer-bio {
+  margin: 0.75rem 0 0;
+  max-width: 680px;
+  color: var(--color-text);
+}
+
+.farmer-profile-rating {
+  font-size: 0.95rem;
+}
+
+.farmer-listings-section {
+  margin-bottom: 1.5rem;
+}
+
 /* Navbar */
 .navbar {
   background: var(--color-surface);
