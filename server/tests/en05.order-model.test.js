@@ -168,7 +168,8 @@ describe("EN-05: Order model, order numbers & safe sample order seeding", () => 
 
   it("seeds consistent sample orders across all six statuses using demo accounts only", async () => {
     const result = await seedDatabase();
-    assert.equal(result.ordersCount, 12);
+    assert.equal(result.ordersCount, 14);
+    assert.equal(result.ratingsCount, 2);
 
     const demoEmails = new Set([
       ...DEMO_FARMERS.map((f) => f.email),
@@ -178,7 +179,7 @@ describe("EN-05: Order model, order numbers & safe sample order seeding", () => 
     const demoUserIds = new Set(demoUsers.map((u) => u._id.toString()));
 
     const orders = await Order.find({});
-    assert.equal(orders.length, 12);
+    assert.equal(orders.length, 14);
 
     const seededStatuses = [...new Set(orders.map((o) => o.status))].sort();
     assert.deepEqual(seededStatuses, [...ORDER_STATUSES].sort());
@@ -315,8 +316,8 @@ describe("EN-05: Order model, order numbers & safe sample order seeding", () => 
     });
     assert.equal(totalDemoUsers, 6);
     assert.equal(await Produce.countDocuments({}), first.listingsCount);
-    // Total orders = 12 demo orders + 1 preserved mixed order.
-    assert.equal(await Order.countDocuments({}), 13);
+    // Total orders = 14 demo orders + 1 preserved mixed order.
+    assert.equal(await Order.countDocuments({}), 15);
 
     // Demo farmer _id and referenced demo produce _id stayed identical (zero orphans).
     const keptDemoFarmer = await User.findById(demoFarmer._id);
