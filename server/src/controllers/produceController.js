@@ -41,3 +41,18 @@ export async function createProduce(req, res, next) {
     return next(err);
   }
 }
+
+// GET /api/produce/mine — returns all non-deleted listings belonging to the logged-in farmer (US-06).
+// Includes paused (isAvailable: false) and out-of-stock (quantityAvailable: 0) items.
+export async function getMyProduce(req, res, next) {
+  try {
+    const listings = await Produce.find({
+      farmerId: req.user._id,
+      isDeleted: false,
+    }).sort({ createdAt: -1 });
+
+    return res.status(200).json({ data: listings });
+  } catch (err) {
+    return next(err);
+  }
+}
