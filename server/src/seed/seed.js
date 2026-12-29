@@ -472,6 +472,119 @@ async function buildDemoOrders(farmerByEmail, buyerByEmail, listingByKey) {
       ],
       createdAt: hoursAgo(20),
     },
+    // --- Additional demo orders so EVERY demo buyer has out_for_delivery, rejected & cancelled ---
+    {
+      buyer: ananya,
+      farmer: suresh,
+      items: [
+        snapshotItem(listingByKey[`${suresh._id}:Lokwan Whole Wheat`], 2),
+      ],
+      notes: "Ring doorbell on arrival.",
+      status: "out_for_delivery",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(18), updatedBy: ananya._id },
+        { status: "accepted", updatedAt: hoursAgo(16), updatedBy: suresh._id },
+        {
+          status: "out_for_delivery",
+          updatedAt: hoursAgo(2),
+          updatedBy: suresh._id,
+        },
+      ],
+      createdAt: hoursAgo(18),
+    },
+    {
+      buyer: ananya,
+      farmer: ramesh,
+      items: [
+        snapshotItem(listingByKey[`${ramesh._id}:Farm Potatoes`], 3),
+      ],
+      notes: "",
+      status: "rejected",
+      rejectionReason: "Unable to deliver to this slot today.",
+      stockRestored: true,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(32), updatedBy: ananya._id },
+        { status: "rejected", updatedAt: hoursAgo(30), updatedBy: ramesh._id },
+      ],
+      createdAt: hoursAgo(32),
+    },
+    {
+      buyer: ananya,
+      farmer: meera,
+      items: [
+        snapshotItem(listingByKey[`${meera._id}:Raw Forest Honey`], 1),
+      ],
+      notes: "Changed my mind for this week.",
+      status: "cancelled",
+      rejectionReason: "",
+      stockRestored: true,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(44), updatedBy: ananya._id },
+        { status: "cancelled", updatedAt: hoursAgo(43), updatedBy: ananya._id },
+      ],
+      createdAt: hoursAgo(44),
+    },
+    {
+      buyer: vikram,
+      farmer: suresh,
+      items: [
+        snapshotItem(listingByKey[`${suresh._id}:Alphonso-style Ripe Mangoes`], 1),
+      ],
+      notes: "Deliver before afternoon rush.",
+      status: "out_for_delivery",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(15), updatedBy: vikram._id },
+        { status: "accepted", updatedAt: hoursAgo(13), updatedBy: suresh._id },
+        {
+          status: "out_for_delivery",
+          updatedAt: hoursAgo(1),
+          updatedBy: suresh._id,
+        },
+      ],
+      createdAt: hoursAgo(15),
+    },
+    {
+      buyer: vikram,
+      farmer: meera,
+      items: [
+        snapshotItem(listingByKey[`${meera._id}:Tender Coconut`], 3),
+      ],
+      notes: "Cafe closed early — cancelled before acceptance.",
+      status: "cancelled",
+      rejectionReason: "",
+      stockRestored: true,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(28), updatedBy: vikram._id },
+        { status: "cancelled", updatedAt: hoursAgo(27), updatedBy: vikram._id },
+      ],
+      createdAt: hoursAgo(28),
+    },
+    {
+      buyer: priya,
+      farmer: ramesh,
+      items: [
+        snapshotItem(listingByKey[`${ramesh._id}:Fresh Red Tomatoes`], 4),
+      ],
+      notes: "Need ripe tomatoes for weekend cooking.",
+      status: "rejected",
+      rejectionReason: "Batch was reserved before confirmation.",
+      stockRestored: true,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(36), updatedBy: priya._id },
+        { status: "rejected", updatedAt: hoursAgo(35), updatedBy: ramesh._id },
+      ],
+      createdAt: hoursAgo(36),
+    },
   ];
 
   const usedNumbers = new Set();

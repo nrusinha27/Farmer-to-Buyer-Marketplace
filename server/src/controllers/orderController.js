@@ -1,8 +1,9 @@
 import { Cart } from "../models/Cart.js";
-import { Order } from "../models/Order.js";
+import { ORDER_STATUSES, Order } from "../models/Order.js";
 import { Produce } from "../models/Produce.js";
 import { AppError } from "../utils/AppError.js";
 import { generateUniqueOrderNumber } from "../utils/orderNumber.js";
+import { isValidObjectId } from "../utils/validate.js";
 
 // A checkout lock older than 30 seconds is treated as stale (e.g. server crashed midway).
 const CHECKOUT_LOCK_TIMEOUT_MS = 30_000;
@@ -297,5 +298,151 @@ export async function checkout(req, res, next) {
         console.error("Failed to release checkout lock:", unlockErr.message);
       }
     }
+  }
+}
+
+// Formats an order returned in the buyer's list (public farmer summary only, no email/phone).
+function formatBuyerOrderSummary(doc) {
+  const obj = doc.toObject();
+  const farmerDoc = obj.farmerId;
+
+  return {
+    ...obj,
+    farmerId: farmerDoc ? farmerDoc._id : obj.farmerId,
+    farmer: farmerDoc
+      ? {
+          _id: farmerDoc._id,
+          name: farmerDoc.name,
+          farmName: farmerDoc.farmName || "",
+          locality: farmerDoc.locality,
+        }
+      : null,
+  };
+}
+
+// Formats a full order detail for the owning buyer or farmer.
+// Phone is shared ONLY between the two parties of this specific order; email/passwordHash are never exposed.
+export function formatOrderDetail(doc) {
+  const obj = doc.toObject();
+  const buyerDoc = obj.buyerId;
+  const farmerDoc = obj.farmerId;
+
+  return {
+    ...obj,
+    buyerId: buyerDoc ? buyerDoc._id : obj.buyerId,
+    farmerId: farmerDoc ? farmerDoc._id : obj.farmerId,
+    buyer: buyerDoc
+      ? {
+          _id: buyerDoc._id,
+          name: buyerDoc.name,
+          phone: buyerDoc.phone,
+          locality: buyerDoc.locality,
+        }
+      : null,
+    farmer: farmerDoc
+      ? {
+          _id: farmerDoc._id,
+          name: farmerDoc.name,
+          farmName: farmerDoc.farmName || "",
+          phone: farmerDoc.phone,
+          locality: farmerDoc.locality,
+        }
+      : null,
+  };
+}
+
+// GET /api/orders/my — paginated order history for the logged-in buyer (US-21).
+export async function getMyOrders(req, res, next) {
+  try {
+    const parsedPage = Number.parseInt(req.query.page, 10);
+    const parsedLimit = Number.parseInt(req.query.limit, 10);
+
+    const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const rawLimit =
+      Number.isInteger(parsedLimit) && parsedLimit >= 1 ? parsedLimit : 12;
+    const limit = Math.min(rawLimit, 50);
+
+    const filter = { buyerId: req.user._id };
+
+    const rawStatus =
+      typeof req.query.status === "string" ? req.query.status.trim() : "";
+    if (rawStatus) {
+      if (!ORDER_STATUSES.includes(rawStatus)) {
+        return next(
+          new AppError(400, "VALIDATION_ERROR", "Invalid order status filter", [
+            {
+              field: "status",
+              message: `status must be one of: ${ORDER_STATUSES.join(", ")}`,
+            },
+          ])
+        );
+      }
+      filter.status = rawStatus;
+    }
+
+    const [total, docs] = await Promise.all([
+      Order.countDocuments(filter),
+      Order.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate("farmerId", "name farmName locality"),
+    ]);
+
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+    return res.status(200).json({
+      data: docs.map(formatBuyerOrderSummary),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// GET /api/orders/:id — full order detail for the order's buyer OR farmer only (US-21).
+export async function getOrderById(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid order ID: ${id}`));
+    }
+
+    const doc = await Order.findById(id)
+      .populate("buyerId", "name phone locality")
+      .populate("farmerId", "name farmName phone locality");
+
+    if (!doc) {
+      return next(new AppError(404, "NOT_FOUND", "Order not found"));
+    }
+
+    const callerId = req.user._id.toString();
+    const orderBuyerId =
+      doc.buyerId && doc.buyerId._id
+        ? doc.buyerId._id.toString()
+        : String(doc.buyerId);
+    const orderFarmerId =
+      doc.farmerId && doc.farmerId._id
+        ? doc.farmerId._id.toString()
+        : String(doc.farmerId);
+
+    if (callerId !== orderBuyerId && callerId !== orderFarmerId) {
+      return next(
+        new AppError(
+          403,
+          "FORBIDDEN",
+          "You do not have permission to view this order"
+        )
+      );
+    }
+
+    return res.status(200).json({ order: formatOrderDetail(doc) });
+  } catch (err) {
+    return next(err);
   }
 }

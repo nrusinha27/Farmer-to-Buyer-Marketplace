@@ -10,6 +10,8 @@ import CatalogPage from "./pages/CatalogPage.jsx";
 import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
 import CartPage from "./pages/CartPage.jsx";
 import CheckoutPage from "./pages/CheckoutPage.jsx";
+import BuyerOrdersPage from "./pages/BuyerOrdersPage.jsx";
+import OrderDetailPage from "./pages/OrderDetailPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
@@ -148,12 +150,7 @@ function AppContent() {
           path="/orders"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-09"
-                title="My Orders"
-                story="US-21 (Sprint 4)"
-                description="View past and active orders with status filters."
-              />
+              <BuyerOrdersPage />
             </ProtectedRoute>
           }
         />
@@ -161,12 +158,7 @@ function AppContent() {
           path="/orders/:id"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-10"
-                title="Order Detail & Tracking"
-                story="US-21 / US-22 / US-24 (Sprints 4-5)"
-                description="Track order status timeline, cancel pending orders, or rate delivered orders."
-              />
+              <OrderDetailPage />
             </ProtectedRoute>
           }
         />
