@@ -1,4 +1,7 @@
-// M-03: Reusable confirmation dialog used for deleting listings (US-08) and cancelling orders (US-22).
+import { useEffect } from "react";
+
+// M-03: Reusable confirmation dialog used for deleting listings (US-08),
+// clearing the cart (US-17), cancelling orders (US-22), and confirming delivery (US-23).
 export default function ConfirmDialog({
   open,
   title,
@@ -10,10 +13,32 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
+  // Allow closing with the Escape key unless a request is currently in flight.
+  useEffect(() => {
+    if (!open) return undefined;
+
+    function handleKeyDown(e) {
+      if (e.key === "Escape" && !loading && onCancel) {
+        onCancel();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open, loading, onCancel]);
+
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading && onCancel) {
+          onCancel();
+        }
+      }}
+    >
       <div
         className="modal-card"
         role="dialog"
@@ -28,6 +53,7 @@ export default function ConfirmDialog({
             className="btn btn-outline"
             onClick={onCancel}
             disabled={loading}
+            autoFocus
           >
             {cancelLabel}
           </button>

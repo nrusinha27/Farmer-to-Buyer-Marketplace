@@ -5,6 +5,8 @@ import { User } from "../models/User.js";
 import { Produce } from "../models/Produce.js";
 import { Cart } from "../models/Cart.js";
 import { Order } from "../models/Order.js";
+import { Rating } from "../models/Rating.js";
+import { recalculateFarmerRating } from "../utils/farmerRating.js";
 import { generateUniqueOrderNumber } from "../utils/orderNumber.js";
 
 const SALT_ROUNDS = 10;
@@ -585,10 +587,70 @@ async function buildDemoOrders(farmerByEmail, buyerByEmail, listingByKey) {
       ],
       createdAt: hoursAgo(36),
     },
+    // --- Pre-rated delivered demo orders so the catalogue & farmer profiles show existing reviews ---
+    // Note: Ananya -> Meera (above) stays delivered & unrated for live demo rating submissions.
+    {
+      buyer: vikram,
+      farmer: ramesh,
+      items: [
+        snapshotItem(listingByKey[`${ramesh._id}:Fresh Red Tomatoes`], 3),
+        snapshotItem(listingByKey[`${ramesh._id}:Fresh Palak (Spinach)`], 2),
+      ],
+      notes: "Delivered fresh to the cafe kitchen.",
+      status: "delivered",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: true,
+      demoRating: {
+        score: 5,
+        comment: "Crisp, fresh vegetables delivered right on time!",
+        createdAt: hoursAgo(60),
+      },
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(96), updatedBy: vikram._id },
+        { status: "accepted", updatedAt: hoursAgo(94), updatedBy: ramesh._id },
+        {
+          status: "out_for_delivery",
+          updatedAt: hoursAgo(78),
+          updatedBy: ramesh._id,
+        },
+        { status: "delivered", updatedAt: hoursAgo(76), updatedBy: ramesh._id },
+      ],
+      createdAt: hoursAgo(96),
+    },
+    {
+      buyer: priya,
+      farmer: suresh,
+      items: [
+        snapshotItem(listingByKey[`${suresh._id}:Green Seedless Grapes`], 2),
+      ],
+      notes: "Ring intercom 14 on arrival.",
+      status: "delivered",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: true,
+      demoRating: {
+        score: 4,
+        comment: "Sweet grapes and neat packaging, smooth COD delivery.",
+        createdAt: hoursAgo(42),
+      },
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(84), updatedBy: priya._id },
+        { status: "accepted", updatedAt: hoursAgo(82), updatedBy: suresh._id },
+        {
+          status: "out_for_delivery",
+          updatedAt: hoursAgo(58),
+          updatedBy: suresh._id,
+        },
+        { status: "delivered", updatedAt: hoursAgo(56), updatedBy: suresh._id },
+      ],
+      createdAt: hoursAgo(84),
+    },
   ];
 
   const usedNumbers = new Set();
   const ordersToInsert = [];
+  const demoRatingsSpec = [];
 
   for (const spec of specs) {
     const orderNumber = await generateUniqueOrderNumber(
@@ -615,9 +677,20 @@ async function buildDemoOrders(farmerByEmail, buyerByEmail, listingByKey) {
       createdAt: spec.createdAt,
       updatedAt: spec.statusHistory[spec.statusHistory.length - 1].updatedAt,
     });
+
+    if (spec.demoRating) {
+      demoRatingsSpec.push({
+        orderNumber,
+        buyerId: spec.buyer._id,
+        farmerId: spec.farmer._id,
+        score: spec.demoRating.score,
+        comment: spec.demoRating.comment,
+        createdAt: spec.demoRating.createdAt,
+      });
+    }
   }
 
-  return ordersToInsert;
+  return { ordersToInsert, demoRatingsSpec };
 }
 
 // Safely resets ONLY demo-owned data without creating duplicates or breaking mixed records:
@@ -645,12 +718,12 @@ export async function seedDatabase() {
           farmName: farmer.farmName,
           bio: farmer.bio,
           passwordHash,
-          averageRating: 0,
-          ratingCount: 0,
         },
         $setOnInsert: {
           email: farmer.email,
           role: "farmer",
+          averageRating: 0,
+          ratingCount: 0,
         },
       },
       { upsert: true, returnDocument: "after", runValidators: true }
@@ -685,11 +758,18 @@ export async function seedDatabase() {
   const demoBuyerIds = Object.values(buyerByEmail).map((u) => u._id);
   const allDemoUserIds = [...demoFarmerIds, ...demoBuyerIds];
 
-  // 2. Delete ONLY demo-only orders and demo-buyer carts.
-  await Order.deleteMany({
+  // 2. Delete ONLY demo-only orders, ratings belonging to those demo-only orders, and demo-buyer carts.
+  // Ratings on mixed (manual <-> demo) or manual-only orders are never deleted.
+  const demoOnlyOrders = await Order.find({
     buyerId: { $in: demoBuyerIds },
     farmerId: { $in: demoFarmerIds },
-  });
+  }).select("_id");
+  const demoOnlyOrderIds = demoOnlyOrders.map((o) => o._id);
+
+  if (demoOnlyOrderIds.length > 0) {
+    await Rating.deleteMany({ orderId: { $in: demoOnlyOrderIds } });
+    await Order.deleteMany({ _id: { $in: demoOnlyOrderIds } });
+  }
   await Cart.deleteMany({ buyerId: { $in: demoBuyerIds } });
 
   // 3. Collect demo produce IDs still referenced by mixed orders or manual-buyer carts.
@@ -753,19 +833,41 @@ export async function seedDatabase() {
     listingByKey[`${doc.farmerId}:${doc.name}`] = doc;
   }
 
-  // 6. Seed 6 sample orders (one per status), using demo buyers and demo farmers only.
-  const demoOrdersSpec = await buildDemoOrders(
+  // 6. Seed sample orders across all 6 statuses (plus pre-rated delivered examples),
+  // using demo buyers and demo farmers only.
+  const { ordersToInsert, demoRatingsSpec } = await buildDemoOrders(
     farmerByEmail,
     buyerByEmail,
     listingByKey
   );
-  const createdOrders = await Order.insertMany(demoOrdersSpec);
+  const createdOrders = await Order.insertMany(ordersToInsert);
+
+  const orderIdByNumber = new Map(
+    createdOrders.map((doc) => [doc.orderNumber, doc._id])
+  );
+  const ratingsToInsert = demoRatingsSpec.map((item) => ({
+    orderId: orderIdByNumber.get(item.orderNumber),
+    buyerId: item.buyerId,
+    farmerId: item.farmerId,
+    score: item.score,
+    comment: item.comment,
+    createdAt: item.createdAt,
+  }));
+  const createdRatings =
+    ratingsToInsert.length > 0 ? await Rating.insertMany(ratingsToInsert) : [];
+
+  // 7. Recompute averageRating and ratingCount for demo farmers so BOTH seeded demo reviews
+  // and any surviving ratings from mixed manual <-> demo orders are accurately reflected.
+  for (const farmerId of demoFarmerIds) {
+    await recalculateFarmerRating(farmerId);
+  }
 
   return {
     farmersCount: DEMO_FARMERS.length,
     buyersCount: DEMO_BUYERS.length,
     listingsCount: demoListingsSpec.length,
     ordersCount: createdOrders.length,
+    ratingsCount: createdRatings.length,
   };
 }
 
@@ -793,7 +895,7 @@ if (isCliRun) {
 
       const result = await seedDatabase();
       console.log(
-        `Seed complete: ${result.farmersCount} demo farmers, ${result.buyersCount} demo buyers, ${result.listingsCount} demo listings, ${result.ordersCount} demo orders.`
+        `Seed complete: ${result.farmersCount} demo farmers, ${result.buyersCount} demo buyers, ${result.listingsCount} demo listings, ${result.ordersCount} demo orders, ${result.ratingsCount} demo ratings.`
       );
       console.log(`Sample password for all demo accounts: ${DEMO_PASSWORD}`);
     } catch (err) {

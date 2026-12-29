@@ -1,6 +1,15 @@
+import mongoose from "mongoose";
 import { PRODUCE_CATEGORIES, Produce } from "../models/Produce.js";
 import { AppError } from "../utils/AppError.js";
 import { escapeRegex, isValidObjectId } from "../utils/validate.js";
+
+const ALLOWED_SORTS = ["newest", "price_asc", "price_desc", "rating_desc"];
+
+const SIMPLE_SORT_SPECS = {
+  newest: { createdAt: -1, _id: -1 },
+  price_asc: { pricePerUnit: 1, createdAt: -1, _id: -1 },
+  price_desc: { pricePerUnit: -1, createdAt: -1, _id: -1 },
+};
 
 // Helper to attach only safe public farmer fields to catalog listings.
 function formatPublicListing(doc) {
@@ -25,8 +34,7 @@ function formatPublicListing(doc) {
   };
 }
 
-// GET /api/produce — public paginated catalog with keyword search and filters (US-10, US-12, US-13).
-// Sorting is intentionally left to US-14.
+// GET /api/produce — public paginated catalog with search, filters, farmerId, and sorting (US-10, US-12, US-13, US-14, US-15).
 export async function listPublicProduce(req, res, next) {
   try {
     const parsedPage = Number.parseInt(req.query.page, 10);
@@ -56,7 +64,21 @@ export async function listPublicProduce(req, res, next) {
     }
 
     // US-13: Validate category, minPrice, maxPrice, and locality filters.
+    // US-15: Also supports optional farmerId filter for the farmer public profile.
     const details = [];
+
+    const rawFarmerId =
+      typeof req.query.farmerId === "string" ? req.query.farmerId.trim() : "";
+    if (rawFarmerId) {
+      if (!isValidObjectId(rawFarmerId)) {
+        details.push({
+          field: "farmerId",
+          message: "farmerId must be a valid ID",
+        });
+      } else {
+        filter.farmerId = rawFarmerId;
+      }
+    }
 
     const rawCategory =
       typeof req.query.category === "string" ? req.query.category.trim() : "";
@@ -114,6 +136,17 @@ export async function listPublicProduce(req, res, next) {
       });
     }
 
+    // US-14: Validate sort parameter (default newest).
+    const rawSort =
+      typeof req.query.sort === "string" ? req.query.sort.trim() : "";
+    const sort = rawSort || "newest";
+    if (!ALLOWED_SORTS.includes(sort)) {
+      details.push({
+        field: "sort",
+        message: `sort must be one of: ${ALLOWED_SORTS.join(", ")}`,
+      });
+    }
+
     if (details.length > 0) {
       return next(
         new AppError(400, "VALIDATION_ERROR", "Invalid filter parameters", details)
@@ -133,19 +166,112 @@ export async function listPublicProduce(req, res, next) {
       filter.locality = new RegExp(escapeRegex(rawLocality), "i");
     }
 
-    const [total, docs] = await Promise.all([
-      Produce.countDocuments(filter),
-      Produce.find(filter)
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .populate("farmerId", "name farmName locality averageRating ratingCount"),
-    ]);
+    let total = 0;
+    let items = [];
+
+    if (sort === "rating_desc") {
+      // Aggregation sorts by farmer averageRating -> ratingCount -> createdAt -> _id
+      // strictly in MongoDB BEFORE pagination.
+      const matchFilter = { ...filter };
+      if (filter.farmerId) {
+        matchFilter.farmerId = new mongoose.Types.ObjectId(filter.farmerId);
+      }
+
+      const [result] = await Produce.aggregate([
+        { $match: matchFilter },
+        {
+          $lookup: {
+            from: "users",
+            localField: "farmerId",
+            foreignField: "_id",
+            as: "farmerDoc",
+          },
+        },
+        { $unwind: { path: "$farmerDoc", preserveNullAndEmptyArrays: true } },
+        {
+          $addFields: {
+            farmerAverageRating: { $ifNull: ["$farmerDoc.averageRating", 0] },
+            farmerRatingCount: { $ifNull: ["$farmerDoc.ratingCount", 0] },
+          },
+        },
+        {
+          $sort: {
+            farmerAverageRating: -1,
+            farmerRatingCount: -1,
+            createdAt: -1,
+            _id: -1,
+          },
+        },
+        {
+          $facet: {
+            metadata: [{ $count: "total" }],
+            data: [
+              { $skip: (page - 1) * limit },
+              { $limit: limit },
+              {
+                // Explicit allowlist projection so private farmer fields are never exposed.
+                $project: {
+                  _id: 1,
+                  farmerId: 1,
+                  name: 1,
+                  description: 1,
+                  category: 1,
+                  pricePerUnit: 1,
+                  unit: 1,
+                  quantityAvailable: 1,
+                  harvestDate: 1,
+                  locality: 1,
+                  imageUrl: 1,
+                  isAvailable: 1,
+                  isDeleted: 1,
+                  createdAt: 1,
+                  updatedAt: 1,
+                  farmer: {
+                    $cond: {
+                      if: { $ifNull: ["$farmerDoc._id", false] },
+                      then: {
+                        _id: "$farmerDoc._id",
+                        name: "$farmerDoc.name",
+                        farmName: { $ifNull: ["$farmerDoc.farmName", ""] },
+                        locality: "$farmerDoc.locality",
+                        averageRating: {
+                          $ifNull: ["$farmerDoc.averageRating", 0],
+                        },
+                        ratingCount: { $ifNull: ["$farmerDoc.ratingCount", 0] },
+                      },
+                      else: null,
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ]);
+
+      total = result?.metadata?.[0]?.total || 0;
+      items = result?.data || [];
+    } else {
+      const [count, docs] = await Promise.all([
+        Produce.countDocuments(filter),
+        Produce.find(filter)
+          .sort(SIMPLE_SORT_SPECS[sort])
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .populate(
+            "farmerId",
+            "name farmName locality averageRating ratingCount"
+          ),
+      ]);
+
+      total = count;
+      items = docs.map(formatPublicListing);
+    }
 
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
     return res.status(200).json({
-      data: docs.map(formatPublicListing),
+      data: items,
       pagination: {
         total,
         page,

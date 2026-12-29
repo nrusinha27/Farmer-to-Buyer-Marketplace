@@ -350,6 +350,7 @@ export default function CheckoutPage() {
               rows={3}
               maxLength={300}
               className={`textarea${fieldErrors.deliveryAddress ? " input-error" : ""}`}
+              aria-invalid={Boolean(fieldErrors.deliveryAddress)}
               value={deliveryAddress}
               onChange={(e) => {
                 setDeliveryAddress(e.target.value);
@@ -376,6 +377,7 @@ export default function CheckoutPage() {
               inputMode="numeric"
               maxLength={6}
               className={`input${fieldErrors.deliveryPinCode ? " input-error" : ""}`}
+              aria-invalid={Boolean(fieldErrors.deliveryPinCode)}
               value={deliveryPinCode}
               onChange={(e) => {
                 setDeliveryPinCode(e.target.value);
@@ -401,6 +403,7 @@ export default function CheckoutPage() {
               rows={2}
               maxLength={300}
               className={`textarea${fieldErrors.notes ? " input-error" : ""}`}
+              aria-invalid={Boolean(fieldErrors.notes)}
               value={notes}
               onChange={(e) => {
                 setNotes(e.target.value);

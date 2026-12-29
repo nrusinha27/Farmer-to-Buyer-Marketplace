@@ -10,6 +10,8 @@ import produceRoutes from "./routes/produceRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
+import ratingRoutes from "./routes/ratingRoutes.js";
+import farmerRoutes from "./routes/farmerRoutes.js";
 
 // Creates and configures the Express app (kept separate from server.js for easy testing).
 // Optional registerRoutes hook allows tests to mount temporary routes before the 404 handler.
@@ -75,6 +77,12 @@ export function createApp({ registerRoutes } = {}) {
 
   // Order routes (US-18a checkout).
   app.use("/api/orders", orderRoutes);
+
+  // Rating routes (US-24 submit rating).
+  app.use("/api/ratings", ratingRoutes);
+
+  // Public farmer routes (US-25 ratings list; US-15 profile later).
+  app.use("/api/farmers", farmerRoutes);
 
   // Mount feature routes (or temporary routes inside automated tests).
   if (typeof registerRoutes === "function") {

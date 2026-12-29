@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
+import FarmerReviews from "../components/FarmerReviews.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import {
@@ -39,8 +40,8 @@ function DetailImage({ imageUrl, name, category }) {
   );
 }
 
-// S-02: Public produce detail page (US-11, US-16 Add to Cart).
-// Full cart management belongs to US-17.
+// S-02: Public produce detail page (US-11, US-16 Add to Cart, US-25 Recent Reviews).
+// Full cart management belongs to US-17; farmer profile page belongs to US-15.
 export default function ProduceDetailPage() {
   const { id } = useParams();
   const { token, user, isAuthenticated } = useAuth();
@@ -420,6 +421,15 @@ export default function ProduceDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Reusable recent farmer reviews (US-25; also reused by US-15 farmer profile) */}
+      {farmer?._id && (
+        <FarmerReviews
+          farmerId={farmer._id}
+          pageSize={5}
+          title="Recent Farmer Reviews"
+        />
+      )}
     </section>
   );
 }

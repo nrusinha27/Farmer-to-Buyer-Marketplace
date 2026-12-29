@@ -197,6 +197,7 @@ export default function RegisterPage({ onRegistered }) {
             <button
               type="button"
               className={`role-option${form.role === "buyer" ? " active" : ""}`}
+              aria-pressed={form.role === "buyer"}
               onClick={() => handleRoleChange("buyer")}
             >
               Buyer
@@ -204,6 +205,7 @@ export default function RegisterPage({ onRegistered }) {
             <button
               type="button"
               className={`role-option${form.role === "farmer" ? " active" : ""}`}
+              aria-pressed={form.role === "farmer"}
               onClick={() => handleRoleChange("farmer")}
             >
               Farmer
@@ -224,6 +226,7 @@ export default function RegisterPage({ onRegistered }) {
             name="name"
             type="text"
             className={`input${fieldErrors.name ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.name)}
             value={form.name}
             onChange={handleChange}
             placeholder="e.g. Ananya Sharma"
@@ -243,6 +246,7 @@ export default function RegisterPage({ onRegistered }) {
             name="email"
             type="email"
             className={`input${fieldErrors.email ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.email)}
             value={form.email}
             onChange={handleChange}
             placeholder="e.g. ananya@example.com"
@@ -262,6 +266,7 @@ export default function RegisterPage({ onRegistered }) {
             name="password"
             type="password"
             className={`input${fieldErrors.password ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.password)}
             value={form.password}
             onChange={handleChange}
             placeholder="Minimum 8 characters"
@@ -281,6 +286,7 @@ export default function RegisterPage({ onRegistered }) {
             name="confirmPassword"
             type="password"
             className={`input${fieldErrors.confirmPassword ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.confirmPassword)}
             value={form.confirmPassword}
             onChange={handleChange}
             placeholder="Re-enter your password"
@@ -302,6 +308,7 @@ export default function RegisterPage({ onRegistered }) {
             inputMode="numeric"
             maxLength={10}
             className={`input${fieldErrors.phone ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.phone)}
             value={form.phone}
             onChange={handleChange}
             placeholder="10 digits starting with 6-9"
@@ -321,6 +328,7 @@ export default function RegisterPage({ onRegistered }) {
             name="locality"
             type="text"
             className={`input${fieldErrors.locality ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.locality)}
             value={form.locality}
             onChange={handleChange}
             placeholder="e.g. Pune - Wakad"
@@ -385,6 +393,7 @@ export default function RegisterPage({ onRegistered }) {
                 inputMode="numeric"
                 maxLength={6}
                 className={`input${fieldErrors.defaultPinCode ? " input-error" : ""}`}
+                aria-invalid={Boolean(fieldErrors.defaultPinCode)}
                 value={form.defaultPinCode}
                 onChange={handleChange}
                 placeholder="6-digit Indian PIN code (e.g. 411057)"

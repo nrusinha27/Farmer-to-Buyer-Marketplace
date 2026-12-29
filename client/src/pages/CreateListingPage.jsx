@@ -50,8 +50,7 @@ function listingToForm(listing) {
   };
 }
 
-// S-12: Shared form for creating (US-05) and editing (US-07) a produce listing.
-// Image file upload is planned for US-09; only optional imageUrl is supported here.
+// S-12: Shared form for creating (US-05) and editing (US-07) a produce listing with image upload (US-09).
 export default function CreateListingPage({ mode = "create", onListingSaved }) {
   const isEdit = mode === "edit";
   const { id } = useParams();
@@ -370,6 +369,7 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
             name="name"
             type="text"
             className={`input${fieldErrors.name ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.name)}
             value={form.name}
             onChange={handleChange}
             placeholder="e.g. Fresh Red Tomatoes"
@@ -415,6 +415,7 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
               min="1"
               step="any"
               className={`input${fieldErrors.pricePerUnit ? " input-error" : ""}`}
+              aria-invalid={Boolean(fieldErrors.pricePerUnit)}
               value={form.pricePerUnit}
               onChange={handleChange}
               placeholder="e.g. 40"
@@ -459,6 +460,7 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
             min="0"
             step="1"
             className={`input${fieldErrors.quantityAvailable ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.quantityAvailable)}
             value={form.quantityAvailable}
             onChange={handleChange}
             placeholder="e.g. 25"
@@ -499,6 +501,7 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
             name="locality"
             type="text"
             className={`input${fieldErrors.locality ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.locality)}
             value={form.locality}
             onChange={handleChange}
             placeholder={
@@ -597,6 +600,7 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
             name="imageUrl"
             type="text"
             className={`input${fieldErrors.imageUrl ? " input-error" : ""}`}
+            aria-invalid={Boolean(fieldErrors.imageUrl)}
             value={form.imageUrl}
             onChange={handleChange}
             disabled={uploading}

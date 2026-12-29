@@ -1,6 +1,7 @@
 import { Cart } from "../models/Cart.js";
 import { ORDER_STATUSES, Order } from "../models/Order.js";
 import { Produce } from "../models/Produce.js";
+import { Rating } from "../models/Rating.js";
 import { AppError } from "../utils/AppError.js";
 import { generateUniqueOrderNumber } from "../utils/orderNumber.js";
 import { restoreOrderStock } from "../utils/orderStock.js";
@@ -518,7 +519,18 @@ export async function getOrderById(req, res, next) {
       );
     }
 
-    return res.status(200).json({ order: formatOrderDetail(doc) });
+    const orderPayload = formatOrderDetail(doc);
+
+    if (doc.isRated) {
+      const ratingDoc = await Rating.findOne({ orderId: doc._id }).select(
+        "orderId score comment createdAt"
+      );
+      orderPayload.rating = ratingDoc ? ratingDoc.toObject() : null;
+    } else {
+      orderPayload.rating = null;
+    }
+
+    return res.status(200).json({ order: orderPayload });
   } catch (err) {
     return next(err);
   }
@@ -711,6 +723,81 @@ export async function updateOrderStatus(req, res, next) {
     }
 
     return res.status(200).json({ order: formatOrderDetail(updated) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// PATCH /api/orders/:id/cancel — buyer cancels their own pending order (US-22).
+// Atomically transitions pending -> cancelled and sets stockRestored: true BEFORE restoring stock
+// so repeated clicks or races with accept/reject can never restore inventory twice.
+export async function cancelOrder(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid order ID: ${id}`));
+    }
+
+    const updated = await Order.findOneAndUpdate(
+      {
+        _id: id,
+        buyerId: req.user._id,
+        status: "pending",
+        stockRestored: false,
+      },
+      {
+        $set: {
+          status: "cancelled",
+          stockRestored: true,
+        },
+        $push: {
+          statusHistory: {
+            status: "cancelled",
+            updatedAt: new Date(),
+            updatedBy: req.user._id,
+          },
+        },
+      },
+      { returnDocument: "after" }
+    )
+      .populate("buyerId", "name phone locality")
+      .populate("farmerId", "name farmName phone locality");
+
+    if (!updated) {
+      const existing = await Order.findById(id).select("buyerId status");
+
+      if (!existing) {
+        return next(new AppError(404, "NOT_FOUND", "Order not found"));
+      }
+
+      if (existing.buyerId.toString() !== req.user._id.toString()) {
+        return next(
+          new AppError(
+            403,
+            "FORBIDDEN",
+            "You do not have permission to cancel this order"
+          )
+        );
+      }
+
+      return next(
+        new AppError(
+          409,
+          "CONFLICT",
+          `Cannot cancel this order because it is already "${existing.status}". Only pending orders can be cancelled.`
+        )
+      );
+    }
+
+    const stockResult = await restoreOrderStock(updated);
+    const payload = { order: formatOrderDetail(updated) };
+
+    if (stockResult.failed.length > 0) {
+      payload.warning =
+        "Order was cancelled, but stock for one or more items could not be restored automatically. Please verify listing quantities.";
+    }
+
+    return res.status(200).json(payload);
   } catch (err) {
     return next(err);
   }

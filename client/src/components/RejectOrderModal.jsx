@@ -21,6 +21,20 @@ export default function RejectOrderModal({
     }
   }, [open]);
 
+  // Allow closing with the Escape key unless a request is currently in flight.
+  useEffect(() => {
+    if (!open) return undefined;
+
+    function handleKeyDown(e) {
+      if (e.key === "Escape" && !loading && onCancel) {
+        onCancel();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open, loading, onCancel]);
+
   if (!open) return null;
 
   const trimmedLength = reason.trim().length;
@@ -36,7 +50,15 @@ export default function RejectOrderModal({
   }
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading && onCancel) {
+          onCancel();
+        }
+      }}
+    >
       <div
         className="modal-card"
         role="dialog"
@@ -61,6 +83,8 @@ export default function RejectOrderModal({
               placeholder="e.g. Today's morning harvest ran short."
               value={reason}
               disabled={loading}
+              aria-invalid={Boolean(error)}
+              autoFocus
               onChange={(e) => {
                 setReason(e.target.value);
                 if (error && e.target.value.trim().length <= MAX_REASON_LENGTH) {

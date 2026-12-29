@@ -17,6 +17,13 @@ const CATEGORIES = [
   "other",
 ];
 
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest First" },
+  { value: "price_asc", label: "Price: Low to High (₹)" },
+  { value: "price_desc", label: "Price: High to Low (₹)" },
+  { value: "rating_desc", label: "Farmer Rating: High to Low" },
+];
+
 function CatalogImage({ imageUrl, name, category }) {
   const [imgFailed, setImgFailed] = useState(false);
   const resolved = resolveImageUrl(imageUrl);
@@ -54,17 +61,17 @@ function FarmerRatingLabel({ farmer }) {
   );
 }
 
-// S-01: Public paginated produce catalog with search & filters (US-10, US-12, US-13).
-// Sorting is intentionally left to US-14.
+// S-01: Public paginated produce catalog with search, filters, and sorting (US-10, US-12, US-13, US-14).
 export default function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Keep search, filters, and page in the URL for bookmarking and refresh persistence.
+  // Keep search, filters, sort, and page in the URL for bookmarking and refresh persistence.
   const activeQuery = (searchParams.get("q") || "").trim();
   const activeCategory = (searchParams.get("category") || "").trim();
   const activeMinPrice = (searchParams.get("minPrice") || "").trim();
   const activeMaxPrice = (searchParams.get("maxPrice") || "").trim();
   const activeLocality = (searchParams.get("locality") || "").trim();
+  const activeSort = (searchParams.get("sort") || "").trim() || "newest";
   const parsedPage = Number.parseInt(searchParams.get("page") || "1", 10);
   const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
@@ -110,6 +117,7 @@ export default function CatalogPage() {
     minPrice = activeMinPrice,
     maxPrice = activeMaxPrice,
     locality = activeLocality,
+    sort = activeSort,
     targetPage = 1,
   }) {
     const params = new URLSearchParams();
@@ -118,6 +126,7 @@ export default function CatalogPage() {
     if (minPrice !== "") params.set("minPrice", minPrice);
     if (maxPrice !== "") params.set("maxPrice", maxPrice);
     if (locality) params.set("locality", locality);
+    if (sort && sort !== "newest") params.set("sort", sort);
     params.set("page", String(targetPage));
     return params;
   }
@@ -135,6 +144,7 @@ export default function CatalogPage() {
       if (activeMinPrice !== "") params.set("minPrice", activeMinPrice);
       if (activeMaxPrice !== "") params.set("maxPrice", activeMaxPrice);
       if (activeLocality) params.set("locality", activeLocality);
+      if (activeSort) params.set("sort", activeSort);
 
       const res = await fetch(`${API_BASE_URL}/produce?${params.toString()}`);
       const data = await res.json();
@@ -160,6 +170,7 @@ export default function CatalogPage() {
     activeMinPrice,
     activeMaxPrice,
     activeLocality,
+    activeSort,
   ]);
 
   useEffect(() => {
@@ -251,7 +262,7 @@ export default function CatalogPage() {
     );
   }
 
-  // Clear Filters keeps the current search text (q) and resets to page 1 (US-13).
+  // Clear Filters keeps the current search text (q) and sort, and resets to page 1 (US-13, US-14).
   function handleClearFilters() {
     setCategoryInput("");
     setMinPriceInput("");
@@ -265,9 +276,15 @@ export default function CatalogPage() {
         minPrice: "",
         maxPrice: "",
         locality: "",
+        sort: activeSort,
         targetPage: 1,
       })
     );
+  }
+
+  function handleSortChange(e) {
+    const nextSort = e.target.value;
+    setSearchParams(buildUrlParams({ sort: nextSort, targetPage: 1 }));
   }
 
   function handleClearAll() {
@@ -426,6 +443,35 @@ export default function CatalogPage() {
         </div>
       </form>
 
+      {/* Sort toolbar (US-14) */}
+      <div className="sort-toolbar">
+        <div className="sort-control">
+          <label className="form-label sort-label" htmlFor="catalog-sort">
+            Sort by
+          </label>
+          <select
+            id="catalog-sort"
+            className="select sort-select"
+            value={
+              SORT_OPTIONS.some((opt) => opt.value === activeSort)
+                ? activeSort
+                : "newest"
+            }
+            onChange={handleSortChange}
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <span className="field-hint">
+          Note: Price sorting compares the ₹ price number even when units differ
+          (e.g. kg vs bundle vs dozen).
+        </span>
+      </div>
+
       {(activeQuery || hasActiveFilters) && !loading && !error && (
         <p className="search-summary muted">
           Showing {pagination.total} result{pagination.total === 1 ? "" : "s"}
@@ -526,16 +572,21 @@ export default function CatalogPage() {
               const farmDisplay =
                 item.farmer?.farmName || item.farmer?.name || "Local Farm";
               return (
-                <Link
+                <article
                   key={item._id}
-                  to={`/produce/${item._id}`}
                   className="produce-card produce-card-link"
                 >
-                  <CatalogImage
-                    imageUrl={item.imageUrl}
-                    name={item.name}
-                    category={item.category}
-                  />
+                  <Link
+                    to={`/produce/${item._id}`}
+                    className="produce-card-media-link"
+                    aria-label={`View ${item.name}`}
+                  >
+                    <CatalogImage
+                      imageUrl={item.imageUrl}
+                      name={item.name}
+                      category={item.category}
+                    />
+                  </Link>
 
                   <div className="produce-card-body">
                     <div className="produce-card-top">
@@ -545,7 +596,14 @@ export default function CatalogPage() {
                       <FarmerRatingLabel farmer={item.farmer} />
                     </div>
 
-                    <h2 className="produce-title">{item.name}</h2>
+                    <h2 className="produce-title">
+                      <Link
+                        to={`/produce/${item._id}`}
+                        className="produce-title-link"
+                      >
+                        {item.name}
+                      </Link>
+                    </h2>
 
                     <p className="produce-price">
                       {formatINR(item.pricePerUnit)}{" "}
@@ -558,14 +616,24 @@ export default function CatalogPage() {
                     </p>
 
                     <p className="produce-meta">
-                      <strong>Farm:</strong> {farmDisplay}
+                      <strong>Farm:</strong>{" "}
+                      {item.farmer?._id ? (
+                        <Link
+                          to={`/farmers/${item.farmer._id}`}
+                          className="farmer-link"
+                        >
+                          {farmDisplay}
+                        </Link>
+                      ) : (
+                        farmDisplay
+                      )}
                     </p>
 
                     <p className="produce-meta">
                       <strong>Locality:</strong> {item.locality}
                     </p>
                   </div>
-                </Link>
+                </article>
               );
             })}
           </div>

@@ -394,7 +394,11 @@ Stores buyer ratings & reviews submitted after an order is `delivered`.
     1. *Hard process crash between setting `stockRestored: true` and completing all `$inc` updates:* the order remains `rejected` (or `cancelled`) with `stockRestored: true`, while some or all items were **not** incremented back (under-restoration, never double-restoration).
     2. *Runtime DB error or missing `Produce` document for one item:* the helper logs the failure with `orderNumber`, `orderId`, `produceId`, and `quantity`, continues restoring the remaining items, and returns a warning. `stockRestored` stays `true` intentionally so a retry cannot double-restore items that already succeeded.
     3. *Recovery & production note:* under-restored quantities require manual reconciliation from server logs and `order.items`. In production on MongoDB Atlas / a replica set, wrapping the order status update and `$inc` restorations inside a single multi-document transaction removes this window.
-- **Rating aggregation:** When inserting a new `Rating`, recompute `averageRating` and `ratingCount` for `farmerId` using MongoDB aggregation (`$avg`, `$count`) and update `users` atomically.
+- **Rating aggregation (`US-24`):** After inserting a new `Rating` (unique `orderId`), set `order.isRated = true` (rolling back by deleting the `Rating` if updating the order fails), then recompute `averageRating` (rounded to 1 decimal) and `ratingCount` for `farmerId` using MongoDB aggregation (`$avg`, `$sum`). Always recomputing from all persisted ratings prevents concurrent submissions from leaving wrong totals.
+  - **Partial-failure / crash limitations on standalone MongoDB:**
+    1. *Hard crash after saving `Rating`, before `order.isRated = true`:* the rating exists, `order.isRated` is still `false` (any retry hits the unique `orderId` index and returns `409`).
+    2. *Runtime failure or hard crash after `order.isRated = true`, before updating `users`:* the rating is preserved and `isRated` is `true`, while `farmer.averageRating`/`ratingCount` stay temporarily stale until the next rating aggregation or manual refresh (runtime errors log `[rating-sync]` and return `201` with a `warning`).
+    3. *Production note:* wrapping all three writes in a multi-document transaction on MongoDB Atlas / a replica set eliminates both windows.
 
 ---
 
