@@ -9,6 +9,7 @@ import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
 import CreateListingPage from "./pages/CreateListingPage.jsx";
+import FarmerListingsPage from "./pages/FarmerListingsPage.jsx";
 import HealthCheckPage from "./pages/HealthCheckPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import UnauthorizedPage from "./pages/UnauthorizedPage.jsx";
@@ -195,14 +196,7 @@ function AppContent() {
           path="/farmer/listings"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-11"
-                title="My Produce Listings"
-                story="US-06 / US-08 (Sprint 2)"
-                description="Manage your produce stock, availability toggles, edits, and deletions."
-                actionTo="/farmer/listings/new"
-                actionLabel="Add Produce"
-              />
+              <FarmerListingsPage />
             </ProtectedRoute>
           }
         />

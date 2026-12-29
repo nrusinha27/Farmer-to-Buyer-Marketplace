@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createProduce } from "../controllers/produceController.js";
+import { createProduce, getMyProduce } from "../controllers/produceController.js";
 import { auth, requireRole } from "../middleware/auth.js";
 import { PRODUCE_CATEGORIES, PRODUCE_UNITS } from "../models/Produce.js";
 import { rules, validateBody } from "../utils/validate.js";
@@ -44,6 +44,9 @@ const validateCreateProduce = validateBody({
     return null;
   },
 });
+
+// Farmer-only endpoint to list own non-deleted produce (must stay before any /:id route).
+router.get("/mine", auth, requireRole("farmer"), getMyProduce);
 
 // Farmer-only endpoint to create a produce listing (US-05).
 router.post("/", auth, requireRole("farmer"), validateCreateProduce, createProduce);
