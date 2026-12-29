@@ -2,9 +2,11 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { getDBStatus } from "./config/db.js";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
-// Creates and configures the Express app (kept separate from server.js for easy testing in EN-02).
-export function createApp() {
+// Creates and configures the Express app (kept separate from server.js for easy testing).
+// Optional registerRoutes hook allows tests to mount temporary routes before the 404 handler.
+export function createApp({ registerRoutes } = {}) {
   const app = express();
 
   // Basic security headers.
@@ -30,6 +32,15 @@ export function createApp() {
       db: dbStatus,
     });
   });
+
+  // Mount feature routes (or temporary routes inside automated tests).
+  if (typeof registerRoutes === "function") {
+    registerRoutes(app);
+  }
+
+  // Handle unknown routes and all thrown/forwarded errors using the docs/api-design.md format.
+  app.use(notFoundHandler);
+  app.use(errorHandler);
 
   return app;
 }
