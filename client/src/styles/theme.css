@@ -176,6 +176,39 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.modal-actions-spaced {
+  margin-top: 1.25rem;
+}
+
+.modal-field-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.order-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1.25rem;
+  background: var(--color-primary-light);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.order-action-note {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.order-action-buttons {
+  margin-top: 0;
+}
+
 /* Navbar */
 .navbar {
   background: var(--color-surface);

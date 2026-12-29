@@ -3,6 +3,7 @@ import { ORDER_STATUSES, Order } from "../models/Order.js";
 import { Produce } from "../models/Produce.js";
 import { AppError } from "../utils/AppError.js";
 import { generateUniqueOrderNumber } from "../utils/orderNumber.js";
+import { restoreOrderStock } from "../utils/orderStock.js";
 import { isValidObjectId } from "../utils/validate.js";
 
 // A checkout lock older than 30 seconds is treated as stale (e.g. server crashed midway).
@@ -518,6 +519,125 @@ export async function getOrderById(req, res, next) {
     }
 
     return res.status(200).json({ order: formatOrderDetail(doc) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Distinguishes 404 (missing), 403 (wrong farmer), and 409 (not pending / lost race)
+// after an atomic farmer transition on a pending order returns null.
+async function resolveFarmerPendingError(orderId, farmerId, actionLabel) {
+  const existing = await Order.findById(orderId).select("farmerId status");
+
+  if (!existing) {
+    return new AppError(404, "NOT_FOUND", "Order not found");
+  }
+
+  if (existing.farmerId.toString() !== farmerId.toString()) {
+    return new AppError(
+      403,
+      "FORBIDDEN",
+      `You do not have permission to ${actionLabel} this order`
+    );
+  }
+
+  return new AppError(
+    409,
+    "CONFLICT",
+    `Cannot ${actionLabel} this order because it is already "${existing.status}". Only pending orders can be ${actionLabel}ed.`
+  );
+}
+
+// PATCH /api/orders/:id/accept — farmer accepts a pending order (US-20).
+// Uses an atomic conditional update so simultaneous requests cannot both succeed.
+export async function acceptOrder(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid order ID: ${id}`));
+    }
+
+    const updated = await Order.findOneAndUpdate(
+      { _id: id, farmerId: req.user._id, status: "pending" },
+      {
+        $set: { status: "accepted" },
+        $push: {
+          statusHistory: {
+            status: "accepted",
+            updatedAt: new Date(),
+            updatedBy: req.user._id,
+          },
+        },
+      },
+      { returnDocument: "after" }
+    )
+      .populate("buyerId", "name phone locality")
+      .populate("farmerId", "name farmName phone locality");
+
+    if (!updated) {
+      return next(await resolveFarmerPendingError(id, req.user._id, "accept"));
+    }
+
+    return res.status(200).json({ order: formatOrderDetail(updated) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// PATCH /api/orders/:id/reject — farmer rejects a pending order with optional reason (US-20).
+// Atomically transitions pending -> rejected and sets stockRestored: true BEFORE restoring stock
+// so double-clicks or simultaneous requests can never restore inventory twice.
+export async function rejectOrder(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid order ID: ${id}`));
+    }
+
+    const rejectionReason =
+      typeof req.body?.rejectionReason === "string"
+        ? req.body.rejectionReason.trim()
+        : "";
+
+    const updated = await Order.findOneAndUpdate(
+      {
+        _id: id,
+        farmerId: req.user._id,
+        status: "pending",
+        stockRestored: false,
+      },
+      {
+        $set: {
+          status: "rejected",
+          rejectionReason,
+          stockRestored: true,
+        },
+        $push: {
+          statusHistory: {
+            status: "rejected",
+            updatedAt: new Date(),
+            updatedBy: req.user._id,
+          },
+        },
+      },
+      { returnDocument: "after" }
+    )
+      .populate("buyerId", "name phone locality")
+      .populate("farmerId", "name farmName phone locality");
+
+    if (!updated) {
+      return next(await resolveFarmerPendingError(id, req.user._id, "reject"));
+    }
+
+    const stockResult = await restoreOrderStock(updated);
+    const payload = { order: formatOrderDetail(updated) };
+
+    if (stockResult.failed.length > 0) {
+      payload.warning =
+        "Order was rejected, but stock for one or more items could not be restored automatically. Please verify your listing quantities.";
+    }
+
+    return res.status(200).json(payload);
   } catch (err) {
     return next(err);
   }
