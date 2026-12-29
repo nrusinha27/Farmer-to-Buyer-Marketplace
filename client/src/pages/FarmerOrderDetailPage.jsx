@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import RejectOrderModal from "../components/RejectOrderModal.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { formatDateIN, formatINR } from "../utils/format.js";
@@ -12,9 +13,10 @@ import {
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
-// S-14: Farmer order detail page using GET /api/orders/:id (US-19)
-// and Accept / Reject actions for pending orders (US-20).
-// Delivery status transitions (US-23) and buyer cancel (US-22) belong to later stories.
+// S-14: Farmer order detail page using GET /api/orders/:id (US-19),
+// Accept / Reject actions for pending orders (US-20),
+// and delivery status transitions (US-23: accepted -> out_for_delivery -> delivered).
+// Buyer cancel (US-22) and ratings (US-24) belong to Sprint 5.
 export default function FarmerOrderDetailPage() {
   const { id } = useParams();
   const { token } = useAuth();
@@ -23,8 +25,9 @@ export default function FarmerOrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorStatus, setErrorStatus] = useState(null);
   const [error, setError] = useState("");
-  const [actionLoading, setActionLoading] = useState(""); // "" | "accept" | "reject"
+  const [actionLoading, setActionLoading] = useState(""); // "" | "accept" | "reject" | "out_for_delivery" | "delivered"
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [deliverConfirmOpen, setDeliverConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState(null); // { type, message }
 
   const fetchOrder = useCallback(
@@ -97,6 +100,52 @@ export default function FarmerOrderDetailPage() {
     }
   }
 
+  async function handleStatusUpdate(nextStatus) {
+    setActionLoading(nextStatus);
+    setFeedback(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/orders/${id}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setDeliverConfirmOpen(false);
+        const message =
+          data?.error?.message ||
+          "Could not update order status. Please retry.";
+        setFeedback({ type: "error", message });
+        if (res.status === 409) {
+          await fetchOrder({ silent: true });
+        }
+        return;
+      }
+
+      setDeliverConfirmOpen(false);
+      setOrder(data.order);
+      setFeedback({
+        type: "success",
+        message:
+          nextStatus === "out_for_delivery"
+            ? "Order marked as Out for Delivery."
+            : "Order marked as Delivered (COD Collected).",
+      });
+    } catch {
+      setDeliverConfirmOpen(false);
+      setFeedback({
+        type: "error",
+        message: "Could not reach the backend server. Please try again.",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  }
+
   async function handleRejectConfirm(rejectionReason) {
     setActionLoading("reject");
     setFeedback(null);
@@ -134,6 +183,52 @@ export default function FarmerOrderDetailPage() {
         });
       }
     } catch {
+      setFeedback({
+        type: "error",
+        message: "Could not reach the backend server. Please try again.",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  }
+
+  async function handleStatusUpdate(nextStatus) {
+    setActionLoading(nextStatus);
+    setFeedback(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/orders/${id}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setDeliverConfirmOpen(false);
+        const message =
+          data?.error?.message ||
+          "Could not update order status. Please retry.";
+        setFeedback({ type: "error", message });
+        if (res.status === 409) {
+          await fetchOrder({ silent: true });
+        }
+        return;
+      }
+
+      setDeliverConfirmOpen(false);
+      setOrder(data.order);
+      setFeedback({
+        type: "success",
+        message:
+          nextStatus === "out_for_delivery"
+            ? "Order marked as Out for Delivery."
+            : "Order marked as Delivered (COD Collected).",
+      });
+    } catch {
+      setDeliverConfirmOpen(false);
       setFeedback({
         type: "error",
         message: "Could not reach the backend server. Please try again.",
@@ -235,6 +330,47 @@ export default function FarmerOrderDetailPage() {
                 disabled={Boolean(actionLoading)}
               >
                 {actionLoading === "reject" ? "Rejecting..." : "Reject Order"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {order.status === "accepted" && (
+          <div className="order-action-bar">
+            <p className="muted order-action-note">
+              This order is accepted and ready for dispatch.
+            </p>
+            <div className="actions-row order-action-buttons">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => handleStatusUpdate("out_for_delivery")}
+                disabled={Boolean(actionLoading)}
+              >
+                {actionLoading === "out_for_delivery"
+                  ? "Updating..."
+                  : "Mark Out for Delivery"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {order.status === "out_for_delivery" && (
+          <div className="order-action-bar">
+            <p className="muted order-action-note">
+              Collect {formatINR(order.totalAmount)} in cash upon delivery
+              before marking this order delivered.
+            </p>
+            <div className="actions-row order-action-buttons">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setDeliverConfirmOpen(true)}
+                disabled={Boolean(actionLoading)}
+              >
+                {actionLoading === "delivered"
+                  ? "Updating..."
+                  : "Mark Delivered (COD Collected)"}
               </button>
             </div>
           </div>
@@ -356,6 +492,20 @@ export default function FarmerOrderDetailPage() {
         onConfirm={handleRejectConfirm}
         onCancel={() => {
           if (!actionLoading) setRejectModalOpen(false);
+        }}
+      />
+
+      <ConfirmDialog
+        open={deliverConfirmOpen}
+        title="Confirm Delivery (COD Collected)"
+        message={`Confirm that order ${order.orderNumber} has been handed over to the buyer and ${formatINR(order.totalAmount)} has been collected in cash.`}
+        confirmLabel="Yes, Mark Delivered"
+        cancelLabel="Cancel"
+        variant="primary"
+        loading={actionLoading === "delivered"}
+        onConfirm={() => handleStatusUpdate("delivered")}
+        onCancel={() => {
+          if (!actionLoading) setDeliverConfirmOpen(false);
         }}
       />
     </section>

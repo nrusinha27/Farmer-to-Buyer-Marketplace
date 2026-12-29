@@ -642,3 +642,76 @@ export async function rejectOrder(req, res, next) {
     return next(err);
   }
 }
+
+// Allowed delivery progression rules for PATCH /api/orders/:id/status (US-23).
+// Maps each target status to the ONLY current status it may transition from.
+const ALLOWED_PREVIOUS_STATUS = {
+  out_for_delivery: "accepted",
+  delivered: "out_for_delivery",
+};
+
+// PATCH /api/orders/:id/status — farmer progresses accepted -> out_for_delivery -> delivered (US-23).
+// Uses an atomic conditional update so repeated or simultaneous requests cannot both succeed.
+// Stock is never changed by delivery status updates.
+export async function updateOrderStatus(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return next(new AppError(400, "INVALID_ID", `Invalid order ID: ${id}`));
+    }
+
+    const nextStatus = req.body.status;
+    const requiredCurrentStatus = ALLOWED_PREVIOUS_STATUS[nextStatus];
+
+    const updated = await Order.findOneAndUpdate(
+      {
+        _id: id,
+        farmerId: req.user._id,
+        status: requiredCurrentStatus,
+      },
+      {
+        $set: { status: nextStatus },
+        $push: {
+          statusHistory: {
+            status: nextStatus,
+            updatedAt: new Date(),
+            updatedBy: req.user._id,
+          },
+        },
+      },
+      { returnDocument: "after" }
+    )
+      .populate("buyerId", "name phone locality")
+      .populate("farmerId", "name farmName phone locality");
+
+    if (!updated) {
+      const existing = await Order.findById(id).select("farmerId status");
+
+      if (!existing) {
+        return next(new AppError(404, "NOT_FOUND", "Order not found"));
+      }
+
+      if (existing.farmerId.toString() !== req.user._id.toString()) {
+        return next(
+          new AppError(
+            403,
+            "FORBIDDEN",
+            "You do not have permission to update this order's status"
+          )
+        );
+      }
+
+      return next(
+        new AppError(
+          409,
+          "CONFLICT",
+          `Cannot change order status from "${existing.status}" to "${nextStatus}". Expected current status "${requiredCurrentStatus}".`
+        )
+      );
+    }
+
+    return res.status(200).json({ order: formatOrderDetail(updated) });
+  } catch (err) {
+    return next(err);
+  }
+}
