@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { checkout } from "../controllers/orderController.js";
+import {
+  checkout,
+  getMyOrders,
+  getOrderById,
+} from "../controllers/orderController.js";
 import { auth, requireRole } from "../middleware/auth.js";
 import { rules, validateBody } from "../utils/validate.js";
 
@@ -21,5 +25,11 @@ const validateCheckout = validateBody({
 
 // Buyer-only checkout endpoint (US-18a).
 router.post("/checkout", auth, requireRole("buyer"), validateCheckout, checkout);
+
+// Buyer-only order history (must be registered BEFORE /:id).
+router.get("/my", auth, requireRole("buyer"), getMyOrders);
+
+// Full order detail for the order's buyer OR farmer only (US-21).
+router.get("/:id", auth, getOrderById);
 
 export default router;
