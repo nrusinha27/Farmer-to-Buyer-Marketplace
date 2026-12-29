@@ -8,6 +8,7 @@ import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import produceRoutes from "./routes/produceRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
+import cartRoutes from "./routes/cartRoutes.js";
 
 // Creates and configures the Express app (kept separate from server.js for easy testing).
 // Optional registerRoutes hook allows tests to mount temporary routes before the 404 handler.
@@ -67,6 +68,9 @@ export function createApp({ registerRoutes } = {}) {
 
   // Image upload routes (US-09: POST /api/uploads/image).
   app.use("/api/uploads", uploadRoutes);
+
+  // Shopping cart routes (US-16: GET /api/cart, POST /api/cart/items).
+  app.use("/api/cart", cartRoutes);
 
   // Mount feature routes (or temporary routes inside automated tests).
   if (typeof registerRoutes === "function") {

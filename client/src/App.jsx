@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BrowserRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
+import { CartProvider, useCart } from "./context/CartContext.jsx";
 import Layout from "./components/Layout.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
@@ -21,6 +22,7 @@ function AppContent() {
   const navigate = useNavigate();
   const { user, isAuthenticated, sessionError, clearSessionError, logout } =
     useAuth();
+  const { cartCount, clearCartState } = useCart();
   const [alert, setAlert] = useState(null);
 
   const role = isAuthenticated ? user.role : "guest";
@@ -28,6 +30,7 @@ function AppContent() {
 
   function handleLogout() {
     logout();
+    clearCartState();
     setAlert({
       type: "info",
       message: "You have been logged out.",
@@ -73,6 +76,7 @@ function AppContent() {
   return (
     <Layout
       role={role}
+      cartCount={cartCount}
       onLogout={handleLogout}
       alert={activeAlert}
       onDismissAlert={handleDismissAlert}
@@ -243,13 +247,15 @@ function AppContent() {
   );
 }
 
-// Main app entry wrapping the router with AuthProvider.
+// Main app entry wrapping the router with AuthProvider and CartProvider.
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppContent />
-      </BrowserRouter>
+      <CartProvider>
+        <BrowserRouter>
+          <AppContent />
+        </BrowserRouter>
+      </CartProvider>
     </AuthProvider>
   );
 }
