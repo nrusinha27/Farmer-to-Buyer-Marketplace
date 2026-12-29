@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { formatDateIN, formatINR } from "../utils/format.js";
 import {
@@ -18,8 +19,8 @@ const PROGRESS_STEPS = [
   { key: "delivered", label: "Delivered" },
 ];
 
-// S-10: Buyer order detail & status tracking page (US-21).
-// Cancel Order (US-22) and Rate Order (US-24) belong to Sprint 5 and are not built here.
+// S-10: Buyer order detail & status tracking page (US-21) with Cancel Order for pending orders (US-22).
+// Rate Order (US-24) belongs to a later story in Sprint 5 and is not built here.
 export default function OrderDetailPage() {
   const { id } = useParams();
   const { token } = useAuth();
@@ -28,34 +29,86 @@ export default function OrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorStatus, setErrorStatus] = useState(null);
   const [error, setError] = useState("");
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [feedback, setFeedback] = useState(null); // { type, message }
 
-  const fetchOrder = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    setErrorStatus(null);
+  const fetchOrder = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) {
+        setLoading(true);
+      }
+      setError("");
+      setErrorStatus(null);
+      try {
+        const res = await fetch(`${API_BASE_URL}/orders/${id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          setErrorStatus(res.status);
+          setError(data?.error?.message || "Could not load order details.");
+          return;
+        }
+
+        setOrder(data.order);
+      } catch {
+        setError("Could not reach the backend server. Please try again.");
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [id, token]
+  );
+
+  useEffect(() => {
+    fetchOrder();
+  }, [fetchOrder]);
+
+  async function handleCancelConfirm() {
+    setCancelling(true);
+    setFeedback(null);
     try {
-      const res = await fetch(`${API_BASE_URL}/orders/${id}`, {
+      const res = await fetch(`${API_BASE_URL}/orders/${id}/cancel`, {
+        method: "PATCH",
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
 
       if (!res.ok) {
-        setErrorStatus(res.status);
-        setError(data?.error?.message || "Could not load order details.");
+        setCancelConfirmOpen(false);
+        const message =
+          data?.error?.message || "Could not cancel this order. Please retry.";
+        setFeedback({ type: "error", message });
+        if (res.status === 409) {
+          await fetchOrder({ silent: true });
+        }
         return;
       }
 
+      setCancelConfirmOpen(false);
       setOrder(data.order);
+      if (data.warning) {
+        setFeedback({ type: "warning", message: data.warning });
+      } else {
+        setFeedback({
+          type: "success",
+          message: "Order cancelled successfully.",
+        });
+      }
     } catch {
-      setError("Could not reach the backend server. Please try again.");
+      setCancelConfirmOpen(false);
+      setFeedback({
+        type: "error",
+        message: "Could not reach the backend server. Please try again.",
+      });
     } finally {
-      setLoading(false);
+      setCancelling(false);
     }
-  }, [id, token]);
-
-  useEffect(() => {
-    fetchOrder();
-  }, [fetchOrder]);
+  }
 
   if (loading) {
     return (
@@ -133,6 +186,33 @@ export default function OrderDetailPage() {
             {getOrderStatusLabel(order.status)}
           </span>
         </div>
+
+        {feedback && (
+          <Alert
+            type={feedback.type}
+            message={feedback.message}
+            onClose={() => setFeedback(null)}
+          />
+        )}
+
+        {order.status === "pending" && (
+          <div className="order-action-bar">
+            <p className="muted order-action-note">
+              You can cancel this order while it is still pending farmer
+              approval. No online payment was charged (Cash on Delivery).
+            </p>
+            <div className="actions-row order-action-buttons">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => setCancelConfirmOpen(true)}
+                disabled={cancelling}
+              >
+                {cancelling ? "Cancelling..." : "Cancel Order"}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Status timeline */}
         <div className="timeline-section">
@@ -272,6 +352,20 @@ export default function OrderDetailPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={cancelConfirmOpen}
+        title={`Cancel Order ${order.orderNumber}?`}
+        message="This will cancel your pending order immediately and return the items to the farmer's stock. This action cannot be undone."
+        confirmLabel="Yes, Cancel Order"
+        cancelLabel="Keep Order"
+        variant="danger"
+        loading={cancelling}
+        onConfirm={handleCancelConfirm}
+        onCancel={() => {
+          if (!cancelling) setCancelConfirmOpen(false);
+        }}
+      />
     </section>
   );
 }
