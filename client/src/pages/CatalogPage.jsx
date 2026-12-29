@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import { capitalize, formatINR } from "../utils/format.js";
 
@@ -40,9 +40,17 @@ function FarmerRatingLabel({ farmer }) {
   );
 }
 
-// S-01: Public paginated produce catalog (US-10).
-// Search, filters, and sorting are intentionally left to US-12, US-13, and US-14.
+// S-01: Public paginated produce catalog with keyword search (US-10, US-12).
+// Filters and sorting are intentionally left to US-13 and US-14.
 export default function CatalogPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Keep q and page in the URL so searches can be bookmarked, refreshed, and shared.
+  const activeQuery = (searchParams.get("q") || "").trim();
+  const parsedPage = Number.parseInt(searchParams.get("page") || "1", 10);
+  const page = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+
+  const [searchInput, setSearchInput] = useState(activeQuery);
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({
     total: 0,
@@ -50,17 +58,27 @@ export default function CatalogPage() {
     limit: PAGE_LIMIT,
     totalPages: 0,
   });
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const fetchCatalog = useCallback(async (targetPage) => {
+  // Sync the input field if the URL changes (e.g. browser back/forward).
+  useEffect(() => {
+    setSearchInput(activeQuery);
+  }, [activeQuery]);
+
+  const fetchCatalog = useCallback(async (targetQuery, targetPage) => {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(
-        `${API_BASE_URL}/produce?page=${targetPage}&limit=${PAGE_LIMIT}`
-      );
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(PAGE_LIMIT),
+      });
+      if (targetQuery) {
+        params.set("q", targetQuery);
+      }
+
+      const res = await fetch(`${API_BASE_URL}/produce?${params.toString()}`);
       const data = await res.json();
 
       if (!res.ok) {
@@ -80,11 +98,33 @@ export default function CatalogPage() {
   }, []);
 
   useEffect(() => {
-    fetchCatalog(page);
-  }, [page, fetchCatalog]);
+    fetchCatalog(activeQuery, page);
+  }, [activeQuery, page, fetchCatalog]);
+
+  function handleSearchSubmit(e) {
+    e.preventDefault();
+    const trimmed = searchInput.trim();
+    const nextParams = new URLSearchParams();
+    if (trimmed) {
+      nextParams.set("q", trimmed);
+    }
+    // Always reset to page 1 on a new search.
+    nextParams.set("page", "1");
+    setSearchParams(nextParams);
+  }
+
+  function handleClearSearch() {
+    setSearchInput("");
+    setSearchParams({});
+  }
 
   function handlePageChange(nextPage) {
-    setPage(nextPage);
+    const nextParams = new URLSearchParams();
+    if (activeQuery) {
+      nextParams.set("q", activeQuery);
+    }
+    nextParams.set("page", String(nextPage));
+    setSearchParams(nextParams);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -100,13 +140,49 @@ export default function CatalogPage() {
         </div>
       </div>
 
+      {/* Keyword search bar (US-12) */}
+      <form
+        className="search-bar"
+        onSubmit={handleSearchSubmit}
+        role="search"
+        aria-label="Search produce"
+      >
+        <input
+          type="search"
+          className="input search-input"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          placeholder="Search by produce name, description, or category (e.g. tomato, herbs)..."
+          aria-label="Search produce keyword"
+        />
+        <button type="submit" className="btn">
+          Search
+        </button>
+        {(searchInput || activeQuery) && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={handleClearSearch}
+          >
+            Clear
+          </button>
+        )}
+      </form>
+
+      {activeQuery && !loading && !error && (
+        <p className="search-summary muted">
+          Showing {pagination.total} result{pagination.total === 1 ? "" : "s"}{" "}
+          for <strong>&ldquo;{activeQuery}&rdquo;</strong>
+        </p>
+      )}
+
       {error && (
         <div className="card">
           <Alert type="error" message={error} />
           <button
             type="button"
             className="btn btn-outline"
-            onClick={() => fetchCatalog(page)}
+            onClick={() => fetchCatalog(activeQuery, page)}
           >
             Retry
           </button>
@@ -121,10 +197,30 @@ export default function CatalogPage() {
 
       {!loading && !error && items.length === 0 && (
         <div className="card empty-state">
-          <h2>No produce available right now</h2>
-          <p className="muted">
-            Check back soon for fresh harvests from local farmers.
-          </p>
+          {activeQuery ? (
+            <>
+              <h2>No matching produce found</h2>
+              <p className="muted">
+                We couldn&apos;t find any active produce matching{" "}
+                <strong>&ldquo;{activeQuery}&rdquo;</strong>. Try a different
+                keyword or clear your search.
+              </p>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={handleClearSearch}
+              >
+                Clear Search
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>No produce available right now</h2>
+              <p className="muted">
+                Check back soon for fresh harvests from local farmers.
+              </p>
+            </>
+          )}
         </div>
       )}
 

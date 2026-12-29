@@ -688,6 +688,25 @@ a:hover {
   margin: 0.25rem 0 0;
 }
 
+/* Search Bar (US-12) */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.search-summary {
+  margin: 0 0 1rem;
+  font-size: 0.92rem;
+}
+
 .produce-card-link {
   color: inherit;
   text-decoration: none;

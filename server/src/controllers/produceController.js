@@ -1,6 +1,6 @@
 import { Produce } from "../models/Produce.js";
 import { AppError } from "../utils/AppError.js";
-import { isValidObjectId } from "../utils/validate.js";
+import { escapeRegex, isValidObjectId } from "../utils/validate.js";
 
 // Helper to attach only safe public farmer fields to catalog listings.
 function formatPublicListing(doc) {
@@ -25,8 +25,8 @@ function formatPublicListing(doc) {
   };
 }
 
-// GET /api/produce — public paginated catalog of active, in-stock, non-deleted listings (US-10).
-// Search, filters, and sorting are intentionally left to US-12, US-13, and US-14.
+// GET /api/produce — public paginated catalog with keyword search (US-10, US-12).
+// Filters and sorting are intentionally left to US-13 and US-14.
 export async function listPublicProduce(req, res, next) {
   try {
     const parsedPage = Number.parseInt(req.query.page, 10);
@@ -43,6 +43,17 @@ export async function listPublicProduce(req, res, next) {
       isAvailable: true,
       quantityAvailable: { $gt: 0 },
     };
+
+    // US-12: Case-insensitive, escaped regex search on name, description, and category (no text index).
+    const rawQuery = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (rawQuery) {
+      const searchRegex = new RegExp(escapeRegex(rawQuery), "i");
+      filter.$or = [
+        { name: searchRegex },
+        { description: searchRegex },
+        { category: searchRegex },
+      ];
+    }
 
     const [total, docs] = await Promise.all([
       Produce.countDocuments(filter),
