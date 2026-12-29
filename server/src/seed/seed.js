@@ -3,6 +3,9 @@ import bcrypt from "bcrypt";
 import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { Produce } from "../models/Produce.js";
+import { Cart } from "../models/Cart.js";
+import { Order } from "../models/Order.js";
+import { generateUniqueOrderNumber } from "../utils/orderNumber.js";
 
 const SALT_ROUNDS = 10;
 
@@ -321,60 +324,335 @@ function buildDemoListings(farmerByEmail) {
   ];
 }
 
-// Safely resets ONLY the demo accounts (by DEMO_EMAILS) and their produce listings.
-// Non-demo / manually created accounts and listings are NEVER modified or deleted.
+// Helper to snapshot a listing into an order line item with exact server-calculated lineTotal.
+function snapshotItem(listing, quantity) {
+  return {
+    produceId: listing._id,
+    produceName: listing.name,
+    unit: listing.unit,
+    pricePerUnit: listing.pricePerUnit,
+    quantity,
+    lineTotal: Number((listing.pricePerUnit * quantity).toFixed(2)),
+  };
+}
+
+function sumLineTotals(items) {
+  return Number(
+    items.reduce((acc, item) => acc + item.lineTotal, 0).toFixed(2)
+  );
+}
+
+// Builds 6 sample orders (one per status) using DEMO buyers & DEMO farmers only.
+async function buildDemoOrders(farmerByEmail, buyerByEmail, listingByKey) {
+  const hoursAgo = (h) => new Date(Date.now() - h * 60 * 60 * 1000);
+  const existsFn = (candidate) => Order.exists({ orderNumber: candidate });
+
+  const ramesh = farmerByEmail["ramesh.demo@farmdirect.in"];
+  const meera = farmerByEmail["meera.demo@farmdirect.in"];
+  const suresh = farmerByEmail["suresh.demo@farmdirect.in"];
+
+  const ananya = buyerByEmail["ananya.demo@farmdirect.in"];
+  const vikram = buyerByEmail["vikram.demo@farmdirect.in"];
+  const priya = buyerByEmail["priya.demo@farmdirect.in"];
+
+  const specs = [
+    {
+      buyer: ananya,
+      farmer: ramesh,
+      items: [
+        snapshotItem(listingByKey[`${ramesh._id}:Fresh Red Tomatoes`], 2),
+        snapshotItem(listingByKey[`${ramesh._id}:Fresh Palak (Spinach)`], 1),
+      ],
+      notes: "Please call 10 mins before delivery.",
+      status: "pending",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(2), updatedBy: ananya._id },
+      ],
+      createdAt: hoursAgo(2),
+    },
+    {
+      buyer: vikram,
+      farmer: meera,
+      items: [
+        snapshotItem(listingByKey[`${meera._id}:Fresh Coriander (Kothimbir)`], 5),
+        snapshotItem(listingByKey[`${meera._id}:Fresh Mint Leaves (Pudina)`], 4),
+      ],
+      notes: "Morning cafe delivery near side gate.",
+      status: "accepted",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(12), updatedBy: vikram._id },
+        { status: "accepted", updatedAt: hoursAgo(10), updatedBy: meera._id },
+      ],
+      createdAt: hoursAgo(12),
+    },
+    {
+      buyer: priya,
+      farmer: suresh,
+      items: [
+        snapshotItem(listingByKey[`${suresh._id}:Green Seedless Grapes`], 2),
+        snapshotItem(listingByKey[`${suresh._id}:Jalgaon Robusta Bananas`], 1),
+      ],
+      notes: "",
+      status: "out_for_delivery",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(26), updatedBy: priya._id },
+        { status: "accepted", updatedAt: hoursAgo(24), updatedBy: suresh._id },
+        {
+          status: "out_for_delivery",
+          updatedAt: hoursAgo(3),
+          updatedBy: suresh._id,
+        },
+      ],
+      createdAt: hoursAgo(26),
+    },
+    {
+      buyer: ananya,
+      farmer: meera,
+      items: [
+        snapshotItem(listingByKey[`${meera._id}:Fresh A2 Cow Milk`], 2),
+        snapshotItem(listingByKey[`${meera._id}:Fresh Farm Curd (Dahi)`], 1),
+      ],
+      notes: "Leave with security if unanswered.",
+      status: "delivered",
+      rejectionReason: "",
+      stockRestored: false,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(72), updatedBy: ananya._id },
+        { status: "accepted", updatedAt: hoursAgo(70), updatedBy: meera._id },
+        {
+          status: "out_for_delivery",
+          updatedAt: hoursAgo(50),
+          updatedBy: meera._id,
+        },
+        { status: "delivered", updatedAt: hoursAgo(48), updatedBy: meera._id },
+      ],
+      createdAt: hoursAgo(72),
+    },
+    {
+      buyer: vikram,
+      farmer: ramesh,
+      items: [
+        snapshotItem(listingByKey[`${ramesh._id}:Green Capsicum`], 6),
+      ],
+      notes: "Need firm capsicum for weekend sandwiches.",
+      status: "rejected",
+      rejectionReason: "Today's morning harvest ran short.",
+      stockRestored: true,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(40), updatedBy: vikram._id },
+        { status: "rejected", updatedAt: hoursAgo(38), updatedBy: ramesh._id },
+      ],
+      createdAt: hoursAgo(40),
+    },
+    {
+      buyer: priya,
+      farmer: suresh,
+      items: [
+        snapshotItem(listingByKey[`${suresh._id}:Nashik Red Onions`], 5),
+      ],
+      notes: "Placed by mistake while adjusting quantity.",
+      status: "cancelled",
+      rejectionReason: "",
+      stockRestored: true,
+      isRated: false,
+      statusHistory: [
+        { status: "pending", updatedAt: hoursAgo(20), updatedBy: priya._id },
+        { status: "cancelled", updatedAt: hoursAgo(19), updatedBy: priya._id },
+      ],
+      createdAt: hoursAgo(20),
+    },
+  ];
+
+  const usedNumbers = new Set();
+  const ordersToInsert = [];
+
+  for (const spec of specs) {
+    const orderNumber = await generateUniqueOrderNumber(
+      async (candidate) =>
+        usedNumbers.has(candidate) || Boolean(await existsFn(candidate))
+    );
+    usedNumbers.add(orderNumber);
+
+    ordersToInsert.push({
+      orderNumber,
+      buyerId: spec.buyer._id,
+      farmerId: spec.farmer._id,
+      items: spec.items,
+      totalAmount: sumLineTotals(spec.items),
+      paymentMethod: "COD",
+      deliveryAddress: spec.buyer.defaultAddress,
+      deliveryPinCode: spec.buyer.defaultPinCode,
+      notes: spec.notes,
+      status: spec.status,
+      rejectionReason: spec.rejectionReason,
+      stockRestored: spec.stockRestored,
+      isRated: spec.isRated,
+      statusHistory: spec.statusHistory,
+      createdAt: spec.createdAt,
+      updatedAt: spec.statusHistory[spec.statusHistory.length - 1].updatedAt,
+    });
+  }
+
+  return ordersToInsert;
+}
+
+// Safely resets ONLY demo-owned data without creating duplicates or breaking mixed records:
+// 1. Demo users are upserted in place by email so their _id never changes (preserving any mixed manual<->demo orders).
+// 2. Demo-only orders (both buyerId AND farmerId in demo accounts) and demo-buyer carts are cleared.
+// 3. Mixed orders (manual buyer + demo farmer, or demo buyer + manual farmer) and non-demo carts are NEVER deleted.
+// 4. Demo produce IDs referenced by mixed orders or non-demo carts are preserved & updated in place instead of replaced.
 export async function seedDatabase() {
   if (process.env.NODE_ENV === "production") {
     throw new Error("Refusing to run seed script when NODE_ENV is production.");
   }
 
-  const allDemoEmails = [
-    ...DEMO_FARMERS.map((f) => f.email),
-    ...DEMO_BUYERS.map((b) => b.email),
-  ];
-
-  // Remove only existing demo users and produce owned by those demo users.
-  const existingDemoUsers = await User.find({
-    email: { $in: allDemoEmails },
-  }).select("_id");
-  const existingDemoIds = existingDemoUsers.map((u) => u._id);
-
-  if (existingDemoIds.length > 0) {
-    await Produce.deleteMany({ farmerId: { $in: existingDemoIds } });
-    await User.deleteMany({ _id: { $in: existingDemoIds } });
-  }
-
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, SALT_ROUNDS);
 
-  const createdFarmers = await User.insertMany(
-    DEMO_FARMERS.map((farmer) => ({
-      ...farmer,
-      passwordHash,
-      averageRating: 0,
-      ratingCount: 0,
-    }))
-  );
-
-  const createdBuyers = await User.insertMany(
-    DEMO_BUYERS.map((buyer) => ({
-      ...buyer,
-      passwordHash,
-    }))
-  );
-
+  // 1. Upsert demo farmers and buyers in place so their ObjectIds stay stable across re-seeds.
   const farmerByEmail = {};
-  for (const farmer of createdFarmers) {
-    farmerByEmail[farmer.email] = farmer;
+  for (const farmer of DEMO_FARMERS) {
+    const doc = await User.findOneAndUpdate(
+      { email: farmer.email },
+      {
+        $set: {
+          name: farmer.name,
+          phone: farmer.phone,
+          locality: farmer.locality,
+          farmName: farmer.farmName,
+          bio: farmer.bio,
+          passwordHash,
+          averageRating: 0,
+          ratingCount: 0,
+        },
+        $setOnInsert: {
+          email: farmer.email,
+          role: "farmer",
+        },
+      },
+      { upsert: true, returnDocument: "after", runValidators: true }
+    );
+    farmerByEmail[doc.email] = doc;
   }
 
-  const createdListings = await Produce.insertMany(
-    buildDemoListings(farmerByEmail)
+  const buyerByEmail = {};
+  for (const buyer of DEMO_BUYERS) {
+    const doc = await User.findOneAndUpdate(
+      { email: buyer.email },
+      {
+        $set: {
+          name: buyer.name,
+          phone: buyer.phone,
+          locality: buyer.locality,
+          defaultAddress: buyer.defaultAddress,
+          defaultPinCode: buyer.defaultPinCode,
+          passwordHash,
+        },
+        $setOnInsert: {
+          email: buyer.email,
+          role: "buyer",
+        },
+      },
+      { upsert: true, returnDocument: "after", runValidators: true }
+    );
+    buyerByEmail[doc.email] = doc;
+  }
+
+  const demoFarmerIds = Object.values(farmerByEmail).map((u) => u._id);
+  const demoBuyerIds = Object.values(buyerByEmail).map((u) => u._id);
+  const allDemoUserIds = [...demoFarmerIds, ...demoBuyerIds];
+
+  // 2. Delete ONLY demo-only orders and demo-buyer carts.
+  await Order.deleteMany({
+    buyerId: { $in: demoBuyerIds },
+    farmerId: { $in: demoFarmerIds },
+  });
+  await Cart.deleteMany({ buyerId: { $in: demoBuyerIds } });
+
+  // 3. Collect demo produce IDs still referenced by mixed orders or manual-buyer carts.
+  const protectedProduceIdSet = new Set();
+
+  const mixedOrders = await Order.find({
+    $or: [
+      { buyerId: { $nin: allDemoUserIds } },
+      { farmerId: { $nin: allDemoUserIds } },
+    ],
+  }).select("items.produceId");
+
+  for (const order of mixedOrders) {
+    for (const item of order.items || []) {
+      protectedProduceIdSet.add(item.produceId.toString());
+    }
+  }
+
+  const manualCarts = await Cart.find({
+    buyerId: { $nin: demoBuyerIds },
+  }).select("items.produceId");
+
+  for (const cart of manualCarts) {
+    for (const item of cart.items || []) {
+      protectedProduceIdSet.add(item.produceId.toString());
+    }
+  }
+
+  const protectedProduceIds = Array.from(protectedProduceIdSet).map(
+    (id) => new mongoose.Types.ObjectId(id)
   );
 
+  // 4. Delete unreferenced demo produce only.
+  await Produce.deleteMany({
+    farmerId: { $in: demoFarmerIds },
+    _id: { $nin: protectedProduceIds },
+  });
+
+  // 5. Recreate demo listings (updating protected ones in place by farmerId + name to avoid duplicates).
+  const demoListingsSpec = buildDemoListings(farmerByEmail);
+  const listingByKey = {};
+
+  for (const spec of demoListingsSpec) {
+    const existingProtected = await Produce.findOne({
+      farmerId: spec.farmerId,
+      name: spec.name,
+      _id: { $in: protectedProduceIds },
+    });
+
+    let doc;
+    if (existingProtected) {
+      doc = await Produce.findByIdAndUpdate(
+        existingProtected._id,
+        { $set: spec },
+        { returnDocument: "after", runValidators: true }
+      );
+    } else {
+      doc = await Produce.create(spec);
+    }
+
+    listingByKey[`${doc.farmerId}:${doc.name}`] = doc;
+  }
+
+  // 6. Seed 6 sample orders (one per status), using demo buyers and demo farmers only.
+  const demoOrdersSpec = await buildDemoOrders(
+    farmerByEmail,
+    buyerByEmail,
+    listingByKey
+  );
+  const createdOrders = await Order.insertMany(demoOrdersSpec);
+
   return {
-    farmersCount: createdFarmers.length,
-    buyersCount: createdBuyers.length,
-    listingsCount: createdListings.length,
+    farmersCount: DEMO_FARMERS.length,
+    buyersCount: DEMO_BUYERS.length,
+    listingsCount: demoListingsSpec.length,
+    ordersCount: createdOrders.length,
   };
 }
 
@@ -402,7 +680,7 @@ if (isCliRun) {
 
       const result = await seedDatabase();
       console.log(
-        `Seed complete: ${result.farmersCount} demo farmers, ${result.buyersCount} demo buyers, ${result.listingsCount} demo listings.`
+        `Seed complete: ${result.farmersCount} demo farmers, ${result.buyersCount} demo buyers, ${result.listingsCount} demo listings, ${result.ordersCount} demo orders.`
       );
       console.log(`Sample password for all demo accounts: ${DEMO_PASSWORD}`);
     } catch (err) {
