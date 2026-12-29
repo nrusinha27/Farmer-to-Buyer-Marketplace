@@ -35,6 +35,19 @@ export function errorHandler(err, _req, res, _next) {
     return sendError(res, 400, "INVALID_JSON", "Invalid JSON in request body");
   }
 
+  // 2b. Multer file upload errors (e.g. file exceeds 2 MB or wrong field name).
+  if (err.name === "MulterError") {
+    const message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Image file must be 2 MB or smaller"
+        : err.code === "LIMIT_FILE_COUNT"
+          ? "Only one image file can be uploaded at a time"
+          : `Upload error: ${err.message}`;
+    return sendError(res, 400, "UPLOAD_ERROR", message, [
+      { field: "image", message },
+    ]);
+  }
+
   // 3. Mongoose schema validation errors.
   if (err.name === "ValidationError") {
     const details = Object.values(err.errors || {}).map((item) => ({

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { BrowserRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
+import { CartProvider, useCart } from "./context/CartContext.jsx";
 import Layout from "./components/Layout.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import GuestRoute from "./components/GuestRoute.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import CatalogPage from "./pages/CatalogPage.jsx";
 import ProduceDetailPage from "./pages/ProduceDetailPage.jsx";
+import CartPage from "./pages/CartPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
@@ -21,6 +23,7 @@ function AppContent() {
   const navigate = useNavigate();
   const { user, isAuthenticated, sessionError, clearSessionError, logout } =
     useAuth();
+  const { cartCount, clearCartState } = useCart();
   const [alert, setAlert] = useState(null);
 
   const role = isAuthenticated ? user.role : "guest";
@@ -28,6 +31,7 @@ function AppContent() {
 
   function handleLogout() {
     logout();
+    clearCartState();
     setAlert({
       type: "info",
       message: "You have been logged out.",
@@ -73,6 +77,7 @@ function AppContent() {
   return (
     <Layout
       role={role}
+      cartCount={cartCount}
       onLogout={handleLogout}
       alert={activeAlert}
       onDismissAlert={handleDismissAlert}
@@ -126,12 +131,7 @@ function AppContent() {
           path="/cart"
           element={
             <ProtectedRoute allowedRoles={["buyer"]}>
-              <PlaceholderPage
-                screenId="S-07"
-                title="Shopping Cart"
-                story="US-16 / US-17 (Sprint 3)"
-                description="Review items grouped by farmer, adjust quantities, and confirm price updates."
-              />
+              <CartPage />
             </ProtectedRoute>
           }
         />
@@ -243,13 +243,15 @@ function AppContent() {
   );
 }
 
-// Main app entry wrapping the router with AuthProvider.
+// Main app entry wrapping the router with AuthProvider and CartProvider.
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppContent />
-      </BrowserRouter>
+      <CartProvider>
+        <BrowserRouter>
+          <AppContent />
+        </BrowserRouter>
+      </CartProvider>
     </AuthProvider>
   );
 }

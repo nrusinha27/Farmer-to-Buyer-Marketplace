@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-import { toDateInputIN } from "../utils/format.js";
+import { resolveImageUrl, toDateInputIN } from "../utils/format.js";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 // Enum constants matching docs/database-design.md ("g" is intentionally excluded).
 const CATEGORIES = [
@@ -61,6 +64,10 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const [previewFailed, setPreviewFailed] = useState(false);
 
   // In edit mode, load current values from GET /api/produce/mine (GET /api/produce/:id belongs to US-11).
   useEffect(() => {
@@ -122,12 +129,67 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
       [name]: type === "checkbox" ? checked : value,
     }));
 
+    if (name === "imageUrl") {
+      setPreviewFailed(false);
+    }
+
     if (fieldErrors[name]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
         delete next[name];
         return next;
       });
+    }
+  }
+
+  async function handleFileSelect(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadError("");
+    setUploadMessage("");
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setUploadError("Only JPG, PNG, and WebP images are allowed.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_BYTES) {
+      setUploadError("Image file must be 2 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("image", file);
+
+    setUploading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/uploads/image`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setUploadError(
+          data?.error?.message || "Could not upload image. Please try again."
+        );
+        return;
+      }
+
+      setForm((prev) => ({ ...prev, imageUrl: data.imageUrl }));
+      setPreviewFailed(false);
+      setUploadMessage("Image uploaded successfully. Click Save to keep it.");
+    } catch {
+      setUploadError("Could not reach the backend server to upload image.");
+    } finally {
+      setUploading(false);
+      // Reset input so choosing the same file again re-triggers onChange.
+      e.target.value = "";
     }
   }
 
@@ -169,6 +231,17 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
 
     if (form.description.trim().length > 1000) {
       errors.description = "Description must be at most 1000 characters";
+    }
+
+    const trimmedImg = form.imageUrl.trim();
+    if (
+      trimmedImg &&
+      !trimmedImg.startsWith("/uploads/") &&
+      !trimmedImg.startsWith("http://") &&
+      !trimmedImg.startsWith("https://")
+    ) {
+      errors.imageUrl =
+        "Image URL must be an uploaded /uploads/... path or start with http:// or https://";
     }
 
     return errors;
@@ -462,7 +535,59 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
           )}
         </div>
 
-        {/* Optional image URL (file upload comes in US-09) */}
+        {/* Produce image upload (US-09) + optional image URL */}
+        <div className="form-group">
+          <label className="form-label" htmlFor="imageFile">
+            Upload Produce Image (optional)
+          </label>
+          <input
+            id="imageFile"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="input"
+            disabled={uploading || submitting}
+            onChange={handleFileSelect}
+          />
+          <span className="field-hint">
+            JPG, PNG, or WebP up to 2 MB. Files are verified on the server.
+          </span>
+
+          {uploading && (
+            <p className="field-hint">Uploading image, please wait...</p>
+          )}
+          {uploadError && <Alert type="error" message={uploadError} onClose={() => setUploadError("")} />}
+          {uploadMessage && <Alert type="success" message={uploadMessage} onClose={() => setUploadMessage("")} />}
+
+          {form.imageUrl.trim() && !previewFailed && (
+            <div className="upload-preview">
+              <img
+                src={resolveImageUrl(form.imageUrl)}
+                alt="Produce preview"
+                className="upload-preview-img"
+                onError={() => setPreviewFailed(true)}
+              />
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                disabled={uploading || submitting}
+                onClick={() => {
+                  setForm((prev) => ({ ...prev, imageUrl: "" }));
+                  setUploadMessage("");
+                  setPreviewFailed(false);
+                }}
+              >
+                Remove Image
+              </button>
+            </div>
+          )}
+
+          {form.imageUrl.trim() && previewFailed && (
+            <span className="field-hint">
+              Could not preview image at this URL (placeholder will be shown).
+            </span>
+          )}
+        </div>
+
         <div className="form-group">
           <label className="form-label" htmlFor="imageUrl">
             Image URL (optional)
@@ -470,14 +595,15 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
           <input
             id="imageUrl"
             name="imageUrl"
-            type="url"
+            type="text"
             className={`input${fieldErrors.imageUrl ? " input-error" : ""}`}
             value={form.imageUrl}
             onChange={handleChange}
-            placeholder="https://example.com/tomatoes.jpg"
+            disabled={uploading}
+            placeholder="/uploads/... or https://example.com/tomatoes.jpg"
           />
           <span className="field-hint">
-            Image file upload from your device will be added in US-09.
+            Filled automatically after uploading a photo, or paste an image URL.
           </span>
           {fieldErrors.imageUrl && (
             <span className="field-error">{fieldErrors.imageUrl}</span>
@@ -497,14 +623,20 @@ export default function CreateListingPage({ mode = "create", onListingSaved }) {
         </label>
 
         <div className="actions-row">
-          <button type="submit" className="btn" disabled={submitting}>
-            {submitting
-              ? isEdit
-                ? "Saving changes..."
-                : "Creating listing..."
-              : isEdit
-                ? "Save Changes"
-                : "Create Listing"}
+          <button
+            type="submit"
+            className="btn"
+            disabled={submitting || uploading}
+          >
+            {uploading
+              ? "Uploading image..."
+              : submitting
+                ? isEdit
+                  ? "Saving changes..."
+                  : "Creating listing..."
+                : isEdit
+                  ? "Save Changes"
+                  : "Create Listing"}
           </button>
           <Link to="/farmer/listings" className="btn btn-outline">
             Cancel

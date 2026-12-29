@@ -3,9 +3,12 @@ import cors from "cors";
 import helmet from "helmet";
 import { getDBStatus } from "./config/db.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { ensureUploadDir, getUploadDir } from "./utils/uploads.js";
 import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import produceRoutes from "./routes/produceRoutes.js";
+import uploadRoutes from "./routes/uploadRoutes.js";
+import cartRoutes from "./routes/cartRoutes.js";
 
 // Creates and configures the Express app (kept separate from server.js for easy testing).
 // Optional registerRoutes hook allows tests to mount temporary routes before the 404 handler.
@@ -13,7 +16,12 @@ export function createApp({ registerRoutes } = {}) {
   const app = express();
 
   // Basic security headers.
-  app.use(helmet());
+  // Allow uploaded images from :5000/uploads to be displayed by the React app on :5173.
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    })
+  );
 
   // Allow requests from the React dev server.
   app.use(
@@ -24,6 +32,19 @@ export function createApp({ registerRoutes } = {}) {
 
   // Parse incoming JSON request bodies.
   app.use(express.json());
+
+  // Automatically create and serve the uploads directory at /uploads (US-09).
+  const uploadDir = ensureUploadDir(getUploadDir());
+  app.use(
+    "/uploads",
+    express.static(uploadDir, {
+      dotfiles: "ignore",
+      index: false,
+      setHeaders(res) {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+      },
+    })
+  );
 
   // Health check endpoint to confirm the API and MongoDB are running.
   app.get("/api/health", (_req, res) => {
@@ -42,8 +63,14 @@ export function createApp({ registerRoutes } = {}) {
   // User profile routes (US-04: GET/PATCH /api/users/me).
   app.use("/api/users", userRoutes);
 
-  // Produce listing routes (US-05: POST /api/produce).
+  // Produce listing routes (US-05..US-13).
   app.use("/api/produce", produceRoutes);
+
+  // Image upload routes (US-09: POST /api/uploads/image).
+  app.use("/api/uploads", uploadRoutes);
+
+  // Shopping cart routes (US-16: GET /api/cart, POST /api/cart/items).
+  app.use("/api/cart", cartRoutes);
 
   // Mount feature routes (or temporary routes inside automated tests).
   if (typeof registerRoutes === "function") {

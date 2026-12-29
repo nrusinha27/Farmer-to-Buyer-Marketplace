@@ -6,6 +6,7 @@ import Alert from "./Alert.jsx";
 // Shared page shell wrapping Navbar, alert banner, main content, Footer, and a dev-only health link.
 export default function Layout({
   role,
+  cartCount = 0,
   onLogout,
   alert,
   onDismissAlert,
@@ -13,7 +14,7 @@ export default function Layout({
 }) {
   return (
     <div className="app-shell">
-      <Navbar role={role} cartCount={0} onLogout={onLogout} />
+      <Navbar role={role} cartCount={cartCount} onLogout={onLogout} />
 
       {/* Development-only link to /dev/health (excluded from production builds). */}
       {import.meta.env.DEV && (

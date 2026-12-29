@@ -2,15 +2,26 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-import { capitalize, formatDateIN, formatINR } from "../utils/format.js";
+import { useCart } from "../context/CartContext.jsx";
+import {
+  capitalize,
+  formatDateIN,
+  formatINR,
+  resolveImageUrl,
+} from "../utils/format.js";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 function DetailImage({ imageUrl, name, category }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const resolved = resolveImageUrl(imageUrl);
 
-  if (!imageUrl || imgFailed) {
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolved]);
+
+  if (!resolved || imgFailed) {
     return (
       <div className="detail-placeholder" aria-hidden="true">
         <span>{capitalize(category)}</span>
@@ -20,7 +31,7 @@ function DetailImage({ imageUrl, name, category }) {
 
   return (
     <img
-      src={imageUrl}
+      src={resolved}
       alt={name}
       className="detail-image"
       onError={() => setImgFailed(true)}
@@ -28,17 +39,20 @@ function DetailImage({ imageUrl, name, category }) {
   );
 }
 
-// S-02: Public produce detail page (US-11).
-// Cart functionality belongs to US-16; buyers see a disabled "Coming soon" button.
+// S-02: Public produce detail page (US-11, US-16 Add to Cart).
+// Full cart management belongs to US-17.
 export default function ProduceDetailPage() {
   const { id } = useParams();
   const { token, user, isAuthenticated } = useAuth();
+  const { applyCart } = useCart();
 
   const [listing, setListing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [addingToCart, setAddingToCart] = useState(false);
+  const [cartFeedback, setCartFeedback] = useState(null);
 
   const fetchListing = useCallback(async () => {
     setLoading(true);
@@ -135,6 +149,50 @@ export default function ProduceDetailPage() {
 
   function stepQty(delta) {
     setQuantity((prev) => Math.max(1, Math.min(prev + delta, maxStock)));
+  }
+
+  async function handleAddToCart() {
+    setCartFeedback(null);
+    setAddingToCart(true);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/cart/items`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          produceId: listing._id,
+          quantity,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setCartFeedback({
+          type: "error",
+          message:
+            data?.error?.message || "Could not add item to your cart.",
+        });
+        return;
+      }
+
+      // Immediately update the navbar cart badge count.
+      applyCart(data.cart);
+      setCartFeedback({
+        type: "success",
+        message: `Added ${quantity} ${listing.unit} of "${listing.name}" to your cart (total items in cart: ${data.cart.totalItems}).`,
+      });
+    } catch {
+      setCartFeedback({
+        type: "error",
+        message: "Could not reach the backend server. Please try again.",
+      });
+    } finally {
+      setAddingToCart(false);
+    }
   }
 
   return (
@@ -342,12 +400,21 @@ export default function ProduceDetailPage() {
                     Max {maxStock} {listing.unit} available (whole numbers only).
                   </span>
                 </div>
-                <button type="button" className="btn" disabled>
-                  Add to Cart (Coming soon)
+                {cartFeedback && (
+                  <Alert
+                    type={cartFeedback.type}
+                    message={cartFeedback.message}
+                    onClose={() => setCartFeedback(null)}
+                  />
+                )}
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={addingToCart}
+                  onClick={handleAddToCart}
+                >
+                  {addingToCart ? "Adding..." : "Add to Cart"}
                 </button>
-                <span className="field-hint">
-                  Shopping cart will be added in US-16.
-                </span>
               </>
             )}
           </div>
