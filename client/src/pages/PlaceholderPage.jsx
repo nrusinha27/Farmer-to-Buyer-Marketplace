@@ -6,6 +6,8 @@ export default function PlaceholderPage({
   title,
   story,
   description,
+  actionTo,
+  actionLabel,
 }) {
   return (
     <section className="card">
@@ -15,6 +17,11 @@ export default function PlaceholderPage({
       <h1>{title}</h1>
       <p className="muted">{description}</p>
       <div className="actions-row">
+        {actionTo && actionLabel && (
+          <Link to={actionTo} className="btn">
+            {actionLabel}
+          </Link>
+        )}
         <Link to="/" className="btn btn-outline">
           Back to Browse Produce
         </Link>
