@@ -35,10 +35,10 @@ export async function buildCartPayload(buyerId) {
     const priceAtAdd = entry.priceAtAdd;
     totalItems += quantity;
 
-    // Handle missing or soft-deleted produce cleanly.
+    // Handle missing or soft-deleted produce cleanly (also include in groupsByFarmer so buyer can remove it).
     if (!produce || produce.isDeleted) {
       hasWarnings = true;
-      items.push({
+      const unavailableItem = {
         produceId: produce ? produce._id : entry.produceId,
         name: produce?.name || "Unavailable Produce",
         category: produce?.category || "",
@@ -55,7 +55,17 @@ export async function buildCartPayload(buyerId) {
         warning: "UNAVAILABLE",
         warnings: ["UNAVAILABLE"],
         farmer: null,
-      });
+      };
+      items.push(unavailableItem);
+
+      if (!groupMap.has("unavailable")) {
+        groupMap.set("unavailable", {
+          farmer: null,
+          items: [],
+          subtotal: 0,
+        });
+      }
+      groupMap.get("unavailable").items.push(unavailableItem);
       continue;
     }
 
@@ -234,6 +244,149 @@ export async function addCartItem(req, res, next) {
     const cartPayload = await buildCartPayload(req.user._id);
 
     return res.status(200).json({ cart: cartPayload });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// PATCH /api/cart/items/:produceId — replaces item quantity AND refreshes priceAtAdd (US-17).
+// Refreshing priceAtAdd confirms any updated price and clears PRICE_CHANGED warnings.
+export async function updateCartItem(req, res, next) {
+  try {
+    const { produceId } = req.params;
+    const quantity = Number(req.body.quantity);
+
+    if (!isValidObjectId(produceId)) {
+      return next(
+        new AppError(400, "INVALID_ID", `Invalid produce ID: ${produceId}`)
+      );
+    }
+
+    const cart = await Cart.findOne({ buyerId: req.user._id });
+    if (!cart) {
+      return next(new AppError(404, "NOT_FOUND", "Item not found in cart"));
+    }
+
+    const existingItem = cart.items.find(
+      (item) => item.produceId.toString() === produceId
+    );
+    if (!existingItem) {
+      return next(new AppError(404, "NOT_FOUND", "Item not found in cart"));
+    }
+
+    const produce = await Produce.findOne({ _id: produceId, isDeleted: false });
+    if (!produce) {
+      return next(
+        new AppError(
+          404,
+          "NOT_FOUND",
+          "This listing was deleted. Please remove it from your cart."
+        )
+      );
+    }
+
+    if (!produce.isAvailable) {
+      return next(
+        new AppError(
+          400,
+          "UNAVAILABLE",
+          "This listing is currently paused. Please remove it from your cart."
+        )
+      );
+    }
+
+    if (produce.quantityAvailable <= 0) {
+      return next(
+        new AppError(
+          400,
+          "OUT_OF_STOCK",
+          "This listing is out of stock. Please remove it from your cart."
+        )
+      );
+    }
+
+    if (quantity > produce.quantityAvailable) {
+      return next(
+        new AppError(
+          400,
+          "INSUFFICIENT_STOCK",
+          `Only ${produce.quantityAvailable} ${produce.unit} available in stock.`,
+          [
+            {
+              field: "quantity",
+              message: `Quantity must be between 1 and ${produce.quantityAvailable}`,
+            },
+          ]
+        )
+      );
+    }
+
+    existingItem.quantity = quantity;
+    // Refresh snapshot price so this explicit update confirms the latest price.
+    existingItem.priceAtAdd = produce.pricePerUnit;
+
+    await cart.save();
+    const cartPayload = await buildCartPayload(req.user._id);
+
+    return res.status(200).json({ cart: cartPayload });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// DELETE /api/cart/items/:produceId — removes one item from the buyer's cart (US-17).
+// Works even if the underlying produce listing was paused or soft-deleted.
+export async function removeCartItem(req, res, next) {
+  try {
+    const { produceId } = req.params;
+    if (!isValidObjectId(produceId)) {
+      return next(
+        new AppError(400, "INVALID_ID", `Invalid produce ID: ${produceId}`)
+      );
+    }
+
+    const cart = await Cart.findOne({ buyerId: req.user._id });
+    if (!cart) {
+      return next(new AppError(404, "NOT_FOUND", "Item not found in cart"));
+    }
+
+    const beforeCount = cart.items.length;
+    cart.items = cart.items.filter(
+      (item) => item.produceId.toString() !== produceId
+    );
+
+    if (cart.items.length === beforeCount) {
+      return next(new AppError(404, "NOT_FOUND", "Item not found in cart"));
+    }
+
+    await cart.save();
+    const cartPayload = await buildCartPayload(req.user._id);
+
+    return res.status(200).json({ cart: cartPayload });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// DELETE /api/cart — clears all items in the logged-in buyer's cart (US-17).
+export async function clearCart(req, res, next) {
+  try {
+    await Cart.findOneAndUpdate(
+      { buyerId: req.user._id },
+      { $set: { items: [] } },
+      { returnDocument: "after" }
+    );
+
+    return res.status(200).json({
+      message: "Cart cleared",
+      cart: {
+        items: [],
+        groupsByFarmer: [],
+        totalItems: 0,
+        grandTotal: 0,
+        hasWarnings: false,
+      },
+    });
   } catch (err) {
     return next(err);
   }
