@@ -434,11 +434,12 @@ describe("US-24: Rating model & POST /api/ratings", () => {
       });
     assert.equal(rateRes.status, 201);
 
-    // Also add a rating to a DEMO-only order — this one SHOULD be cleaned up on re-seed (no orphan).
+    // Also add a rating to an UNRATED DEMO-only delivered order — this one SHOULD be cleaned up on re-seed (no orphan).
     const demoOnlyDelivered = await Order.findOne({
       buyerId: { $ne: buyer1._id },
       farmerId: { $in: (await User.find({ role: "farmer", email: /@farmdirect\.in$/ })).map((u) => u._id) },
       status: "delivered",
+      isRated: false,
     });
     assert.ok(demoOnlyDelivered);
     await Rating.create({
@@ -465,9 +466,9 @@ describe("US-24: Rating model & POST /api/ratings", () => {
       null
     );
 
-    // Demo farmer's summary must still reflect the surviving mixed-order rating.
+    // Demo farmer's summary must reflect BOTH its 1 seeded demo review (5★) and the surviving mixed-order rating (4★).
     const refreshedDemoFarmer = await User.findById(demoFarmer._id);
-    assert.equal(refreshedDemoFarmer.ratingCount, 1);
-    assert.equal(refreshedDemoFarmer.averageRating, 4);
+    assert.equal(refreshedDemoFarmer.ratingCount, 2);
+    assert.equal(refreshedDemoFarmer.averageRating, 4.5);
   });
 });
