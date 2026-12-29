@@ -619,6 +619,13 @@ a:hover {
   color: var(--color-text-muted);
 }
 
+.produce-card-actions {
+  margin-top: 0.65rem;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 /* Mobile responsive navbar (~375px-768px) */
 @media (max-width: 768px) {
   .nav-toggle {

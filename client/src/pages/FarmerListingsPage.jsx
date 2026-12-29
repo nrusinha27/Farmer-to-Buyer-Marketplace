@@ -185,6 +185,15 @@ export default function FarmerListingsPage() {
                     <strong>Harvested:</strong> {formatDateIN(item.harvestDate)}
                   </p>
                 )}
+
+                <div className="produce-card-actions">
+                  <Link
+                    to={`/farmer/listings/${item._id}/edit`}
+                    className="btn btn-outline"
+                  >
+                    Edit
+                  </Link>
+                </div>
               </div>
             </article>
           ))}

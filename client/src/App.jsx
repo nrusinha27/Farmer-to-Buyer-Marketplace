@@ -47,10 +47,12 @@ function AppContent() {
     });
   }
 
-  function handleListingCreated(listing) {
+  function handleListingSaved(listing, isEdit) {
     setAlert({
       type: "success",
-      message: `Produce listing "${listing.name}" created (₹${listing.pricePerUnit}/${listing.unit}, stock: ${listing.quantityAvailable}).`,
+      message: isEdit
+        ? `Produce listing "${listing.name}" updated (₹${listing.pricePerUnit}/${listing.unit}, stock: ${listing.quantityAvailable}).`
+        : `Produce listing "${listing.name}" created (₹${listing.pricePerUnit}/${listing.unit}, stock: ${listing.quantityAvailable}).`,
     });
   }
 
@@ -204,7 +206,7 @@ function AppContent() {
           path="/farmer/listings/new"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <CreateListingPage onListingCreated={handleListingCreated} />
+              <CreateListingPage mode="create" onListingSaved={handleListingSaved} />
             </ProtectedRoute>
           }
         />
@@ -212,12 +214,7 @@ function AppContent() {
           path="/farmer/listings/:id/edit"
           element={
             <ProtectedRoute allowedRoles={["farmer"]}>
-              <PlaceholderPage
-                screenId="S-12"
-                title="Edit Produce Listing"
-                story="US-07 (Sprint 2)"
-                description="Update produce details, price, or available quantity."
-              />
+              <CreateListingPage mode="edit" onListingSaved={handleListingSaved} />
             </ProtectedRoute>
           }
         />

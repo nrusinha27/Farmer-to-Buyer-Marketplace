@@ -12,6 +12,20 @@ export function formatDateIN(value) {
   }).format(date);
 }
 
+// Formats a stored date as YYYY-MM-DD in Asia/Kolkata for <input type="date">.
+export function toDateInputIN(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 // Formats a numeric amount in INR (₹).
 export function formatINR(amount) {
   const num = Number(amount);
