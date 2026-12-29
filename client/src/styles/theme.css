@@ -209,6 +209,84 @@ a:hover {
   margin-top: 0;
 }
 
+/* M-01 rating modal & submitted rating card (US-24) */
+.rating-form-group {
+  margin-bottom: 1rem;
+}
+
+.star-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.star-btn {
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: #cbd2d9;
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 0.3rem 0.5rem;
+  cursor: pointer;
+}
+
+.star-btn.active {
+  color: #d97706;
+  border-color: #f3d28a;
+  background: #fff8e6;
+}
+
+.star-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.star-picker-label {
+  margin-left: 0.35rem;
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+}
+
+.submitted-rating-card {
+  padding: 0.9rem 1rem;
+  margin-bottom: 1.25rem;
+  background: #fffdf5;
+  border: 1px solid #f3d28a;
+  border-radius: var(--radius-sm);
+}
+
+.submitted-rating-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+}
+
+.submitted-rating-title {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.submitted-rating-score {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rating-stars {
+  color: #d97706;
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+}
+
+.submitted-rating-comment {
+  margin: 0.45rem 0 0;
+  font-size: 0.94rem;
+}
+
 /* Navbar */
 .navbar {
   background: var(--color-surface);

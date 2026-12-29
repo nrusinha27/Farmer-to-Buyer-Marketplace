@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Alert from "../components/Alert.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import RatingModal from "../components/RatingModal.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { formatDateIN, formatINR } from "../utils/format.js";
 import {
@@ -19,8 +20,7 @@ const PROGRESS_STEPS = [
   { key: "delivered", label: "Delivered" },
 ];
 
-// S-10: Buyer order detail & status tracking page (US-21) with Cancel Order for pending orders (US-22).
-// Rate Order (US-24) belongs to a later story in Sprint 5 and is not built here.
+// S-10: Buyer order detail & status tracking page (US-21), Cancel Order (US-22), and Rate Order (US-24).
 export default function OrderDetailPage() {
   const { id } = useParams();
   const { token } = useAuth();
@@ -31,6 +31,8 @@ export default function OrderDetailPage() {
   const [error, setError] = useState("");
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [ratingModalOpen, setRatingModalOpen] = useState(false);
+  const [submittingRating, setSubmittingRating] = useState(false);
   const [feedback, setFeedback] = useState(null); // { type, message }
 
   const fetchOrder = useCallback(
@@ -107,6 +109,54 @@ export default function OrderDetailPage() {
       });
     } finally {
       setCancelling(false);
+    }
+  }
+
+  async function handleRatingConfirm({ score, comment }) {
+    setSubmittingRating(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/ratings`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ orderId: id, score, comment }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setRatingModalOpen(false);
+        const message =
+          data?.error?.message || "Could not submit rating. Please try again.";
+        setFeedback({ type: "error", message });
+        if (res.status === 409) {
+          await fetchOrder({ silent: true });
+        }
+        return;
+      }
+
+      setRatingModalOpen(false);
+      setOrder((prev) =>
+        prev ? { ...prev, isRated: true, rating: data.rating } : prev
+      );
+      if (data.warning) {
+        setFeedback({ type: "warning", message: data.warning });
+      } else {
+        setFeedback({
+          type: "success",
+          message: "Thank you! Your rating has been submitted.",
+        });
+      }
+    } catch {
+      setRatingModalOpen(false);
+      setFeedback({
+        type: "error",
+        message: "Could not reach the backend server. Please try again.",
+      });
+    } finally {
+      setSubmittingRating(false);
     }
   }
 
@@ -211,6 +261,53 @@ export default function OrderDetailPage() {
                 {cancelling ? "Cancelling..." : "Cancel Order"}
               </button>
             </div>
+          </div>
+        )}
+
+        {order.status === "delivered" && !order.isRated && (
+          <div className="order-action-bar">
+            <p className="muted order-action-note">
+              Your order has been delivered! Rate your experience with{" "}
+              <strong>{farmLabel}</strong>.
+            </p>
+            <div className="actions-row order-action-buttons">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setRatingModalOpen(true)}
+                disabled={submittingRating}
+              >
+                {submittingRating ? "Submitting..." : "Rate Order"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {order.isRated && order.rating && (
+          <div className="submitted-rating-card">
+            <div className="submitted-rating-header">
+              <span className="submitted-rating-title">Your Rating</span>
+              <span className="muted">
+                {formatDateIN(order.rating.createdAt)}
+              </span>
+            </div>
+            <div className="submitted-rating-score">
+              <span
+                className="rating-stars"
+                aria-label={`${order.rating.score} out of 5 stars`}
+              >
+                {"★".repeat(order.rating.score)}
+                {"☆".repeat(5 - order.rating.score)}
+              </span>
+              <strong>{order.rating.score} / 5</strong>
+            </div>
+            {order.rating.comment ? (
+              <p className="submitted-rating-comment">{order.rating.comment}</p>
+            ) : (
+              <p className="muted submitted-rating-comment">
+                No written comment provided.
+              </p>
+            )}
           </div>
         )}
 
@@ -364,6 +461,17 @@ export default function OrderDetailPage() {
         onConfirm={handleCancelConfirm}
         onCancel={() => {
           if (!cancelling) setCancelConfirmOpen(false);
+        }}
+      />
+
+      <RatingModal
+        open={ratingModalOpen}
+        orderNumber={order.orderNumber}
+        farmName={farmLabel}
+        loading={submittingRating}
+        onConfirm={handleRatingConfirm}
+        onCancel={() => {
+          if (!submittingRating) setRatingModalOpen(false);
         }}
       />
     </section>
