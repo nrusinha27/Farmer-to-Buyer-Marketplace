@@ -64,7 +64,36 @@ npm run dev
 
 ---
 
-## Quick Verification (`EN-01`)
+## Sample Seed Data (`EN-04`)
+
+Populate your local development database with sample Indian farmers, buyers, and produce listings:
+
+```bash
+cd server
+npm run seed
+```
+
+- Adds **3 demo farmers**, **3 demo buyers**, and **18 varied listings** (16 active in-stock, 1 paused, 1 out-of-stock) with Indian localities and `₹` prices.
+- Safe to run repeatedly — resets **only** the `@farmdirect.in` demo accounts and their listings. Manually created accounts/listings are never touched.
+- Refuses to run when `NODE_ENV=production`.
+
+### Sample Demo Logins *(sample data only — do not use real passwords)*
+
+All demo accounts share the sample password: **`DemoUser@123`**
+
+| Role | Name | Email | Locality |
+|---|---|---|---|
+| Farmer | Ramesh Patil | `ramesh.demo@farmdirect.in` | Pune - Hinjewadi |
+| Farmer | Meera Devi | `meera.demo@farmdirect.in` | Pune - Mulshi |
+| Farmer | Suresh Jadhav | `suresh.demo@farmdirect.in` | Nashik - Pimpalgaon |
+| Buyer | Ananya Sharma | `ananya.demo@farmdirect.in` | Pune - Wakad |
+| Buyer | Vikram Nair | `vikram.demo@farmdirect.in` | Pune - Baner |
+| Buyer | Priya Kulkarni | `priya.demo@farmdirect.in` | Nashik - College Road |
+
+---
+
+## Quick Verification
 
 - Visit `http://localhost:5000/api/health` → expect `{"status":"ok","db":"connected"}`
-- Visit `http://localhost:5173` → expect the starter page showing **Backend: ok** and **Database: connected**
+- Visit `http://localhost:5173` → expect the public produce catalog (2 pages when seeded)
+- Visit `http://localhost:5173/dev/health` (dev only) → expect **Backend status: ok** and **Database status: connected**
