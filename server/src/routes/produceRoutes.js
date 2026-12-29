@@ -3,6 +3,7 @@ import {
   createProduce,
   deleteProduce,
   getMyProduce,
+  listPublicProduce,
   updateProduce,
 } from "../controllers/produceController.js";
 import { auth, requireRole } from "../middleware/auth.js";
@@ -103,6 +104,9 @@ const validateUpdateProduce = validateBody({
       ? "isAvailable must be true or false"
       : null,
 });
+
+// Public paginated catalog endpoint (US-10).
+router.get("/", listPublicProduce);
 
 // Farmer-only endpoint to list own non-deleted produce (must stay before any /:id route).
 router.get("/mine", auth, requireRole("farmer"), getMyProduce);
